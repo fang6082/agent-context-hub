@@ -1,8 +1,25 @@
 # Agent Context Hub
 
-> **项目状态：Early Prototype（早期原型）**。仓库包含设计文档和一个 ACP 冒烟验证器（`src/smoke.mjs`），尚无工作台 UI。
+> **项目状态：Early Prototype（早期原型）**。仓库包含设计文档、一个可运行的本地工作台（工作区/会话/上下文管理 + ACP 调用），以及 ACP 冒烟验证器。
 
 An early-stage, open-source workbench for managing coding-agent workspaces and sessions while sharing curated context across agents.
+
+## 快速开始
+
+```bash
+npm install
+npm start
+# 打开 http://127.0.0.1:4317
+```
+
+在界面中：添加工作区（本地目录）→ 新建会话（选择 DSH 或 Kimi Code CLI）→ 开始聊天。切换 Agent 时，工作台会自动携带当前工作区的上下文。
+
+前置条件：
+
+- **Kimi Code CLI**：需先安装并登录（终端运行 `kimi`，输入 `/login`）；
+- **DSH**：需安装 DeepSeek Harness（Desktop 或 CLI），ACP profile 使用的模型路由需要有可用额度。
+
+数据保存在本地 `data/hub.sqlite`（已 gitignore）。其他命令：`npm run check`（语法检查 + 测试）、`npm run smoke`（ACP 链路冒烟验证）。
 
 ## 项目目标
 

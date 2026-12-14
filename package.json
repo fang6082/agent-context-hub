@@ -8,9 +8,10 @@
     "node": ">=20"
   },
   "scripts": {
+    "start": "node src/server.mjs",
     "smoke": "node src/smoke.mjs",
     "test": "node --test",
-    "check": "node --check src/smoke.mjs && node --check src/context.mjs && node --test"
+    "check": "node --check src/smoke.mjs && node --check src/context.mjs && node --check src/db.mjs && node --check src/acp-client.mjs && node --check src/server.mjs && node --test"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.15.0"

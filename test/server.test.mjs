@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHubServer } from "../src/server.mjs";
+import { openDatabase } from "../src/db.mjs";
+
+function fakeManager(calls) {
+  return {
+    async prompt({ conversation, text, context }) {
+      calls.push({ conversationId: conversation.id, text, context });
+      return { stopReason: "end_turn" };
+    },
+    async switchAgent() {},
+    async cancel() {},
+    resolvePermission() { return false; },
+    async closeSession() {},
+    async disposeAll() {},
+  };
+}
+
+async function withHub(fn) {
+  const calls = [];
+  const hub = createHubServer({
+    db: openDatabase(":memory:"),
+    agentManager: fakeManager(calls),
+  });
+  const port = await hub.listen(0);
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    await fn(base, calls, hub);
+  } finally {
+    await hub.close();
+  }
+}
+
+async function post(base, path, body) {
+  const response = await fetch(`${base}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, body: await response.json().catch(() => null) };
+}
+
+async function get(base, path) {
+  const response = await fetch(`${base}${path}`);
+  return { status: response.status, body: await response.json() };
+}
+
+async function waitFor(predicate, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error("waitFor timed out");
+}
+
+test("workspace, conversation, context, and turn flow over HTTP", async () => {
+  await withHub(async (base, calls, hub) => {
+    const dir = mkdtempSync(join(tmpdir(), "hub-ws-"));
+
+    const workspace = await post(base, "/api/workspaces", { name: "demo", path: dir });
+    assert.equal(workspace.status, 201);
+    const workspaceId = workspace.body.id;
+
+    const badWorkspace = await post(base, "/api/workspaces", { name: "x", path: "/definitely/missing" });
+    assert.equal(badWorkspace.status, 400);
+
+    const context = await post(base, `/api/workspaces/${workspaceId}/context`, {
+      kind: "constraint",
+      content: "不要修改公开 API",
+      pinned: true,
+    });
+    assert.equal(context.status, 201);
+    const items = await get(base, `/api/workspaces/${workspaceId}/context`);
+    assert.equal(items.body.length, 1);
+
+    const conversation = await post(base, `/api/workspaces/${workspaceId}/conversations`, {
+      title: "第一个任务",
+      agent: "dsh",
+    });
+    assert.equal(conversation.status, 201);
+    const conversationId = conversation.body.id;
+
+    const message = await post(base, `/api/conversations/${conversationId}/messages`, { text: "你好" });
+    assert.equal(message.status, 202);
+
+    await waitFor(() => calls.length === 1);
+    assert.ok(calls[0].context.includes("不要修改公开 API"), "first turn carries workspace context");
+    assert.ok(calls[0].context.includes("第一个任务"));
+
+    await waitFor(async () => {
+      const detail = await get(base, `/api/conversations/${conversationId}`);
+      const messages = detail.body.messages;
+      return messages.length === 2 && messages[1].status === "done";
+    });
+
+    const detail = await get(base, `/api/conversations/${conversationId}`);
+    assert.equal(detail.body.messages[0].role, "user");
+    assert.equal(detail.body.messages[0].content, "你好");
+    assert.equal(detail.body.conversation.needs_context, 0);
+
+    // Second turn must not repeat the context package.
+    await post(base, `/api/conversations/${conversationId}/messages`, { text: "继续" });
+    await waitFor(() => calls.length === 2);
+    assert.equal(calls[1].context, null);
+
+    // Switch agent resets context injection.
+    const switched = await post(base, `/api/conversations/${conversationId}/agent`, { agent: "kimi" });
+    assert.equal(switched.status, 200);
+    assert.equal(switched.body.agent, "kimi");
+    assert.equal(switched.body.agent_session_id, null);
+    assert.equal(switched.body.needs_context, 1);
+
+    const denied = await post(base, `/api/conversations/${conversationId}/permissions`, {
+      requestId: "nope",
+      decision: "cancelled",
+    });
+    assert.equal(denied.status, 404);
+
+    hub.db.deleteConversation(conversationId);
+  });
+});

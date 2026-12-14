@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Context Hub</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="workspaces">
+      <header>
+        <h1>工作区</h1>
+      </header>
+      <ul id="workspace-list"></ul>
+      <form id="workspace-form">
+        <input id="workspace-name" placeholder="名称" required>
+        <input id="workspace-path" placeholder="绝对路径" required>
+        <button type="submit">添加</button>
+      </form>
+    </aside>
+
+    <aside id="conversations">
+      <header>
+        <h2>会话</h2>
+        <button id="context-toggle" title="工作区上下文" hidden>上下文</button>
+      </header>
+      <ul id="conversation-list"></ul>
+      <form id="conversation-form" hidden>
+        <input id="conversation-title" placeholder="新任务标题" required>
+        <select id="conversation-agent">
+          <option value="dsh">DSH</option>
+          <option value="kimi">Kimi Code CLI</option>
+        </select>
+        <button type="submit">新建</button>
+      </form>
+      <section id="context-panel" hidden>
+        <h3>工作区上下文</h3>
+        <ul id="context-list"></ul>
+        <form id="context-form">
+          <select id="context-kind">
+            <option value="workspace_summary">工作区简介</option>
+            <option value="constraint">长期约束</option>
+            <option value="decision">重要决定</option>
+            <option value="task_summary">任务摘要</option>
+          </select>
+          <textarea id="context-content" placeholder="内容" required></textarea>
+          <label><input type="checkbox" id="context-pinned"> 置顶（每次注入）</label>
+          <button type="submit">添加</button>
+        </form>
+      </section>
+    </aside>
+
+    <main id="chat">
+      <header id="chat-header" hidden>
+        <div>
+          <h2 id="chat-title"></h2>
+          <div id="chat-meta">
+            <span id="chat-agent" class="badge"></span>
+            <select id="agent-switch">
+              <option value="dsh">DSH</option>
+              <option value="kimi">Kimi Code CLI</option>
+            </select>
+            <button id="archive-button">结束任务并归档</button>
+          </div>
+        </div>
+      </header>
+      <div id="empty-state">选择或新建一个会话开始工作</div>
+      <div id="messages" hidden></div>
+      <form id="message-form" hidden>
+        <textarea id="message-input" placeholder="输入消息，Enter 发送，Shift+Enter 换行" rows="3"></textarea>
+        <div class="actions">
+          <button type="submit" id="send-button">发送</button>
+          <button type="button" id="cancel-button" hidden>停止</button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <dialog id="permission-dialog">
+    <h3>权限请求</h3>
+    <p id="permission-title"></p>
+    <pre id="permission-detail"></pre>
+    <div id="permission-options"></div>
+  </dialog>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
