@@ -10,6 +10,11 @@ coverage/
 *.db
 *.log
 
+# Local npm cache, ACP smoke-test records, and local DSH home
+.npm-cache/
+.acp-smoke/
+.dsh-home/
+
 # Secrets and local environment files
 .env
 .env.*

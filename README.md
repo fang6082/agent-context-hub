@@ -1,6 +1,6 @@
 # Agent Context Hub
 
-> **项目状态：Early Design（设计阶段）**。当前仓库只有设计文档，尚无可运行应用，也不宣称已经实现跨 Agent 调用或记忆共享。
+> **项目状态：Early Prototype（早期原型）**。仓库包含设计文档和一个 ACP 冒烟验证器（`src/smoke.mjs`），尚无工作台 UI。
 
 An early-stage, open-source workbench for managing coding-agent workspaces and sessions while sharing curated context across agents.
 
@@ -44,6 +44,7 @@ Kimi Desktop 与 Kimi Code CLI 是不同的接入对象。只有 GUI、且没有
 
 - [架构设计](docs/architecture.md)
 - [工作区上下文共享](docs/context-sharing.md)
+- [ACP 冒烟验证](docs/acp-verification.md)
 - [贡献指南](CONTRIBUTING.md)
 
 ## 非目标
@@ -56,7 +57,7 @@ Kimi Desktop 与 Kimi Code CLI 是不同的接入对象。只有 GUI、且没有
 
 ## 路线图
 
-- [ ] 完成 ACP 客户端技术验证：工作区、会话、消息、返回、取消与恢复；
+- [x] 完成 ACP 客户端技术验证：工作区、会话、消息、返回、取消与恢复（握手与 DSH 会话创建/关闭已实测；Kimi 需先登录，DSH prompt 受账户余额限制，详见[验证记录](docs/acp-verification.md)）；
 - [ ] 实现工作区和会话管理的最小界面；
 - [ ] 实现 DSH 与 Kimi Code CLI 适配；
 - [ ] 实现工作区级上下文包和任务摘要；

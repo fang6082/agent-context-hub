@@ -1,0 +1,18 @@
+{
+  "name": "agent-context-hub",
+  "version": "0.0.0",
+  "description": "A workbench for coding-agent workspaces, sessions, and shared context",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "smoke": "node src/smoke.mjs",
+    "test": "node --test",
+    "check": "node --check src/smoke.mjs && node --check src/context.mjs && node --test"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "^2.15.0"
+  }
+}
