@@ -168,10 +168,10 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
         archive,
       });
     } catch (error) {
+      const partial = db.db.prepare("SELECT content FROM messages WHERE id = ?").get(assistant.id);
       db.setMessage(assistant.id, {
         status: "error",
-        content: db.db.prepare("SELECT content FROM messages WHERE id = ?").get(assistant.id).content +
-          `\n\n⚠️ ${error.message}`,
+        content: (partial?.content ?? "") + `${partial?.content ? "\n\n" : ""}⚠️ ${error.message}`,
       });
       broadcast(conversation.id, "turn_error", { assistantId: assistant.id, message: error.message });
     } finally {

@@ -64,6 +64,8 @@ export function openDatabase(file = resolve("data", "hub.sqlite")) {
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  // 上次服务中断遗留的 streaming 消息标记为错误，避免界面永远卡在“正在生成”
+  db.prepare("UPDATE messages SET status = 'error' WHERE status = 'streaming'").run();
   // 旧库迁移：补充后加的列（已存在则忽略错误）
   for (const column of ["model TEXT", "config_options TEXT"]) {
     try {

@@ -304,6 +304,7 @@ function openStream(conversationId) {
   source.addEventListener("turn_start", (event) => {
     const data = JSON.parse(event.data);
     state.turnActive = true;
+    state.currentAssistantId = data.assistantId;
     setTurnUi();
     if (data.userMessage) $("messages").append(renderMessage(data.userMessage));
     $("messages").append(renderMessage({
@@ -318,9 +319,11 @@ function openStream(conversationId) {
   source.addEventListener("session_update", (event) => {
     const update = JSON.parse(event.data);
     if (update.sessionUpdate === "agent_message_chunk" && update.content?.type === "text") {
-      const last = $("messages").lastElementChild;
-      if (last?.classList.contains("message")) {
-        last.querySelector("span").textContent += update.content.text;
+      const target = document.querySelector(
+        `.message[data-id="${state.currentAssistantId}"] > span:first-child`,
+      );
+      if (target) {
+        target.textContent += update.content.text;
         scrollBottom();
       }
       return;
