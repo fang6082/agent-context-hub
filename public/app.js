@@ -10,6 +10,35 @@ const state = {
   paletteItems: [],
 };
 
+/* ---------- Theme (浅色 / 深色 / 随系统) ---------- */
+const themeMedia = window.matchMedia("(prefers-color-scheme: light)");
+
+function currentTheme() {
+  return document.documentElement.dataset.theme || "system";
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("hub-theme", theme);
+  for (const button of $("theme-switcher").querySelectorAll("button")) {
+    button.classList.toggle("active", button.dataset.themeValue === theme);
+  }
+}
+
+function effectiveTheme() {
+  const theme = currentTheme();
+  if (theme !== "system") return theme;
+  return themeMedia.matches ? "light" : "dark";
+}
+
+for (const button of $("theme-switcher").querySelectorAll("button")) {
+  button.onclick = () => applyTheme(button.dataset.themeValue);
+}
+themeMedia.addEventListener("change", () => {
+  if (currentTheme() === "system") applyTheme("system");
+});
+applyTheme(currentTheme());
+
 /* ---------- API ---------- */
 async function api(path, options = {}) {
   const response = await fetch(path, {

@@ -141,7 +141,7 @@ export function openDatabase(file = resolve("data", "hub.sqlite")) {
     },
     listMessages(conversationId) {
       return db
-        .prepare("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, id")
+        .prepare("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid")
         .all(conversationId);
     },
     addMessage({ conversationId, role, content = "", status = "done" }) {

@@ -6,6 +6,11 @@
   <title>Agent Context Hub</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>⬡</text></svg>">
   <link rel="stylesheet" href="style.css">
+  <script>
+    // 在 CSS 生效前应用记忆的主题，避免闪烁
+    document.documentElement.dataset.theme =
+      localStorage.getItem("hub-theme") || "system";
+  </script>
 </head>
 <body>
   <div id="app">
@@ -83,6 +88,11 @@
     <span id="sse-status" class="status-offline">◌ 未连接</span>
     <span id="status-agent"></span>
     <span class="spacer"></span>
+    <div id="theme-switcher" role="group" aria-label="主题">
+      <button data-theme-value="light" title="浅色">浅色</button>
+      <button data-theme-value="dark" title="深色">深色</button>
+      <button data-theme-value="system" title="随系统">系统</button>
+    </div>
     <span class="kbd-hint">⌘K 切换</span>
   </footer>
 
