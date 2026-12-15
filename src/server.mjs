@@ -5,6 +5,7 @@ import { extname, join, normalize, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "./db.mjs";
 import { AgentManager, conversationContextPackage } from "./acp-client.mjs";
+import { startModelSync, defaultDesktopHome, defaultDshHome } from "./sync-models.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PUBLIC_DIR = join(ROOT, "public");
@@ -375,6 +376,21 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
   const json204 = () => ({ status: 204, body: null });
   const KEEP_OPEN = Symbol("keep-open");
 
+  // 自动把 DSH desktop profile 的模型提供商同步到 ACP profile，并监听后续变化。
+  const modelSync = startModelSync({
+    desktopHome: defaultDesktopHome(),
+    dshHome: defaultDshHome(),
+    onResync: async () => {
+      // 配置变化后回收空闲的 Agent 运行时，让下次连接拿到新模型目录
+      for (const [conversationId, runtime] of manager.runtimes) {
+        if (!runtime.busy) {
+          await runtime.dispose();
+          manager.runtimes.delete(conversationId);
+        }
+      }
+    },
+  });
+
   async function serveStatic(req, res, pathname) {
     const file = pathname === "/" ? "index.html" : pathname.slice(1);
     const fullPath = normalize(join(PUBLIC_DIR, file));
@@ -419,6 +435,7 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
     db,
     manager,
     async close() {
+      modelSync.stop();
       await manager.disposeAll();
       server.close();
     },

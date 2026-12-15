@@ -19,6 +19,8 @@ npm start
 - **Kimi Code CLI**：需先安装并登录（终端运行 `kimi`，输入 `/login`）；
 - **DSH**：需安装 DeepSeek Harness（Desktop 或 CLI），ACP profile 使用的模型路由需要有可用额度。
 
+DSH 模型目录会**自动同步**：服务启动时把 desktop profile 里的模型提供商写入 ACP profile，并监听配置变化实时更新，无需手动操作。你在 DSH 图形界面添加模型后，新会话会自动出现对应选项。
+
 数据保存在本地 `data/hub.sqlite`（已 gitignore）。其他命令：`npm run check`（语法检查 + 测试）、`npm run smoke`（ACP 链路冒烟验证）。
 
 ## 项目目标
