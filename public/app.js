@@ -683,3 +683,21 @@ $("context-form").onsubmit = async (event) => {
 };
 
 await loadWorkspaces();
+
+// 深链：?conversation=<id> 直接打开指定会话（也用于自动化验证）
+{
+  const params = new URLSearchParams(location.search);
+  const deepConversation = params.get("conversation");
+  if (deepConversation) {
+    try {
+      const data = await api(`/api/conversations/${deepConversation}`);
+      const workspace = state.workspaces.find((item) => item.id === data.conversation.workspace_id);
+      if (workspace) {
+        await selectWorkspace(workspace);
+        await selectConversation(deepConversation);
+      }
+    } catch {
+      // 会话不存在时忽略，停留在首页
+    }
+  }
+}

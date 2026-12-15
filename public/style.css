@@ -181,6 +181,7 @@ body {
 #app {
   display: grid;
   grid-template-columns: 260px 320px 1fr;
+  grid-template-rows: minmax(0, 1fr);
   height: calc(100vh - 32px);
 }
 
@@ -340,7 +341,7 @@ button.ghost:hover:not(:disabled) { color: var(--accent); border-color: var(--ac
 .pin { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 
 /* ---------- Chat ---------- */
-#chat { display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
+#chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
 #chat-header {
   padding: 15px 26px;
   border-bottom: 1px solid var(--border);

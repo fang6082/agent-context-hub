@@ -382,7 +382,7 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
     dshHome: defaultDshHome(),
     onResync: async () => {
       // 配置变化后回收空闲的 Agent 运行时，让下次连接拿到新模型目录
-      for (const [conversationId, runtime] of manager.runtimes) {
+      for (const [conversationId, runtime] of manager.runtimes ?? []) {
         if (!runtime.busy) {
           await runtime.dispose();
           manager.runtimes.delete(conversationId);

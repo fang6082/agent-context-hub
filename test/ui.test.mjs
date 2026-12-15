@@ -58,6 +58,7 @@ async function boot() {
   globalThis.window = window;
   globalThis.document = window.document;
   globalThis.localStorage = window.localStorage;
+  globalThis.location = window.location;
   window.matchMedia = () => ({ matches: false, addEventListener() {} });
   const fetchLog = [];
   globalThis.fetch = makeFetch(fetchLog);
