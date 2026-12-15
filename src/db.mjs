@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS conversations (
   title TEXT NOT NULL,
   agent TEXT NOT NULL,
   agent_session_id TEXT,
+  model TEXT,
+  config_options TEXT,
   status TEXT NOT NULL DEFAULT 'active',
   needs_context INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
@@ -62,6 +64,14 @@ export function openDatabase(file = resolve("data", "hub.sqlite")) {
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  // 旧库迁移：补充后加的列（已存在则忽略错误）
+  for (const column of ["model TEXT", "config_options TEXT"]) {
+    try {
+      db.exec(`ALTER TABLE conversations ADD COLUMN ${column}`);
+    } catch {
+      // Column already exists.
+    }
+  }
 
   const insertWorkspace = db.prepare(
     "INSERT INTO workspaces (id, name, path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
@@ -126,6 +136,31 @@ export function openDatabase(file = resolve("data", "hub.sqlite")) {
     },
     setAgentSessionId(id, agentSessionId) {
       db.prepare("UPDATE conversations SET agent_session_id = ? WHERE id = ?").run(agentSessionId, id);
+    },
+    setConversationConfigOptions(id, options) {
+      db.prepare("UPDATE conversations SET config_options = ? WHERE id = ?").run(
+        options ? JSON.stringify(options) : null,
+        id,
+      );
+    },
+    mergeConversationConfigOption(id, option) {
+      const row = db.prepare("SELECT config_options FROM conversations WHERE id = ?").get(id);
+      let options = [];
+      try {
+        options = row?.config_options ? JSON.parse(row.config_options) : [];
+      } catch {
+        options = [];
+      }
+      const index = options.findIndex((existing) => existing.id === option.id);
+      if (index >= 0) {
+        options[index] = option;
+      } else {
+        options.push(option);
+      }
+      db.prepare("UPDATE conversations SET config_options = ? WHERE id = ?").run(JSON.stringify(options), id);
+    },
+    setConversationModel(id, model) {
+      db.prepare("UPDATE conversations SET model = ? WHERE id = ?").run(model, id);
     },
     setConversationStatus(id, status) {
       db.prepare("UPDATE conversations SET status = ?, updated_at = ? WHERE id = ?").run(status, now(), id);

@@ -89,11 +89,17 @@ class ConversationRuntime {
   async ensureSession() {
     if (this.sessionId && this.capabilities?.sessionCapabilities?.resume) {
       try {
-        await this.ctx.request(methods.agent.session.resume, {
+        const resumed = await this.ctx.request(methods.agent.session.resume, {
           sessionId: this.sessionId,
           cwd: this.cwd,
           mcpServers: [],
         });
+        if (resumed?.configOptions || resumed?.modes) {
+          this.manager.onRuntimeInfo(this.conversationId, {
+            configOptions: resumed.configOptions ?? null,
+            modes: resumed.modes ?? null,
+          });
+        }
         return { resumed: true, sessionId: this.sessionId };
       } catch {
         this.sessionId = null;
@@ -101,11 +107,17 @@ class ConversationRuntime {
     }
     if (this.sessionId && this.capabilities?.loadSession) {
       try {
-        await this.ctx.request(methods.agent.session.load, {
+        const loaded = await this.ctx.request(methods.agent.session.load, {
           sessionId: this.sessionId,
           cwd: this.cwd,
           mcpServers: [],
         });
+        if (loaded?.configOptions || loaded?.modes) {
+          this.manager.onRuntimeInfo(this.conversationId, {
+            configOptions: loaded.configOptions ?? null,
+            modes: loaded.modes ?? null,
+          });
+        }
         return { resumed: true, sessionId: this.sessionId };
       } catch {
         this.sessionId = null;
@@ -118,7 +130,39 @@ class ConversationRuntime {
     });
     this.sessionId = created.sessionId;
     this.manager.onSessionId(this.conversationId, this.sessionId);
+    this.manager.onRuntimeInfo(this.conversationId, {
+      configOptions: created.configOptions ?? null,
+      modes: created.modes ?? null,
+    });
+    await this.applyPersistedModel(created.configOptions);
     return { resumed: false, sessionId: this.sessionId };
+  }
+
+  async applyPersistedModel(configOptions) {
+    const conversation = this.manager.getConversation(this.conversationId);
+    if (!conversation?.model || !Array.isArray(configOptions)) return;
+    const modelConfig = configOptions.find(
+      (option) => option.type === "select" && (option.category === "model" || option.id === "model"),
+    );
+    if (!modelConfig || modelConfig.currentValue === conversation.model) return;
+    try {
+      await this.setConfigOption(modelConfig.id, conversation.model);
+    } catch {
+      // Agent rejected the persisted model; keep its default.
+    }
+  }
+
+  async setConfigOption(configId, value) {
+    const response = await this.ctx.request(methods.agent.session.setConfigOption, {
+      sessionId: this.sessionId,
+      configId,
+      value,
+    });
+    const options = response?.configOptions ?? null;
+    if (options) {
+      this.manager.onRuntimeInfo(this.conversationId, { configOptions: options });
+    }
+    return options;
   }
 
   resolvePermission(requestId, outcome) {
@@ -159,10 +203,12 @@ class ConversationRuntime {
 }
 
 export class AgentManager {
-  constructor({ emit, onSessionId }) {
+  constructor({ emit, onSessionId, onRuntimeInfo, getConversation }) {
     this.runtimes = new Map();
     this.emit = emit;
-    this.onSessionId = onSessionId;
+    this.onSessionId = onSessionId ?? (() => {});
+    this.onRuntimeInfo = onRuntimeInfo ?? (() => {});
+    this.getConversation = getConversation ?? (() => null);
   }
 
   async ensure(conversation) {
@@ -218,6 +264,14 @@ export class AgentManager {
     } finally {
       runtime.busy = false;
     }
+  }
+
+  async setConfigOption(conversation, configId, value) {
+    const runtime = await this.ensure(conversation);
+    if (!runtime.sessionId) {
+      await runtime.ensureSession();
+    }
+    return runtime.setConfigOption(configId, value);
   }
 
   async switchAgent(conversation, agent) {

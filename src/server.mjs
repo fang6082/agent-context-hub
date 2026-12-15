@@ -58,6 +58,13 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
       onSessionId: (conversationId, sessionId) => {
         db.setAgentSessionId(conversationId, sessionId);
       },
+      onRuntimeInfo: (conversationId, info) => {
+        if (info?.configOptions) {
+          db.setConversationConfigOptions(conversationId, info.configOptions);
+          broadcast(conversationId, "config_update", { configOptions: info.configOptions });
+        }
+      },
+      getConversation: (conversationId) => db.getConversation(conversationId),
       emit: (conversationId, type, payload) => {
         if (type === "session_update") {
           handleSessionUpdate(conversationId, payload);
@@ -75,6 +82,11 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
 
   function handleSessionUpdate(conversationId, update) {
     broadcast(conversationId, "session_update", update);
+    if (update?.sessionUpdate === "config_option_update") {
+      db.mergeConversationConfigOption(conversationId, update);
+      broadcast(conversationId, "config_update", { option: update });
+      return;
+    }
     if (update?.sessionUpdate === "agent_message_chunk" && update.content?.type === "text") {
       const messageId = streamingMessages.get(conversationId);
       if (messageId) {
@@ -237,8 +249,14 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
     ["GET", /^\/api\/conversations\/(?<id>[^/]+)$/, async (_req, _res, _body, { id }) => {
       const conversation = db.getConversation(id);
       if (!conversation) throw httpError(404, "会话不存在");
+      let configOptions = [];
+      try {
+        configOptions = conversation.config_options ? JSON.parse(conversation.config_options) : [];
+      } catch {
+        configOptions = [];
+      }
       return json200({
-        conversation,
+        conversation: { ...conversation, config_options: configOptions },
         messages: db.listMessages(id),
         events: db.listEvents(id),
       });
@@ -272,6 +290,29 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
       db.setConversationAgent(id, body.agent);
       broadcast(id, "agent_switched", { agent: body.agent });
       return json200(db.getConversation(id));
+    }],
+    ["POST", /^\/api\/conversations\/(?<id>[^/]+)\/config$/, async (_req, _res, body, { id }) => {
+      const conversation = db.getConversation(id);
+      if (!conversation) throw httpError(404, "会话不存在");
+      if (!body?.configId || body?.value === undefined) throw httpError(400, "需要 configId 和 value");
+      if (turns.has(id)) throw httpError(409, "任务执行中不能切换配置");
+      const workspace = db.getWorkspace(conversation.workspace_id);
+      const options = await manager.setConfigOption(
+        { ...conversation, workspacePath: workspace.path },
+        body.configId,
+        body.value,
+      );
+      if (options) {
+        db.setConversationConfigOptions(id, options);
+      }
+      const modelOption = (options ?? []).find(
+        (option) => option.type === "select" && (option.category === "model" || option.id === "model"),
+      );
+      if (modelOption) {
+        db.setConversationModel(id, modelOption.currentValue);
+      }
+      broadcast(id, "config_update", { configOptions: options ?? db.getConversation(id).config_options });
+      return json200({ configOptions: options });
     }],
     ["POST", /^\/api\/conversations\/(?<id>[^/]+)\/archive$/, async (_req, _res, _body, { id }) => {
       const conversation = db.getConversation(id);

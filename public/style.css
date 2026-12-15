@@ -340,6 +340,8 @@ button.ghost:hover:not(:disabled) { color: var(--accent); border-color: var(--ac
   border-radius: 20px;
 }
 #agent-switch { font-size: 12px; padding: 6px 10px; min-height: 30px; }
+#config-selects { display: flex; gap: 8px; }
+.config-select { font-size: 12px; padding: 6px 10px; min-height: 30px; max-width: 220px; }
 
 #empty-state {
   flex: 1;

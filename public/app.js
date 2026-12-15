@@ -151,6 +151,7 @@ function renderChat(data) {
   $("chat-title").textContent = data.conversation.title;
   $("chat-agent").textContent = agentLabel(data.conversation.agent);
   $("agent-switch").value = data.conversation.agent;
+  renderConfigSelects(data.conversation);
 
   const box = $("messages");
   box.innerHTML = "";
@@ -158,8 +159,56 @@ function renderChat(data) {
   scrollBottom();
 }
 
-function renderMessage(message) {
-  const div = document.createElement("div");
+/* ---------- Model / config selectors ---------- */
+function flattenConfigOptions(option) {
+  const flat = [];
+  for (const entry of option.options ?? []) {
+    if (entry && Array.isArray(entry.options)) {
+      flat.push(...entry.options);
+    } else if (entry) {
+      flat.push(entry);
+    }
+  }
+  return flat;
+}
+
+function renderConfigSelects(conversation) {
+  const box = $("config-selects");
+  box.innerHTML = "";
+  const options = Array.isArray(conversation.config_options) ? conversation.config_options : [];
+  for (const option of options) {
+    if (option.type !== "select") continue;
+    const values = flattenConfigOptions(option);
+    if (values.length === 0) continue;
+    const select = document.createElement("select");
+    select.className = "config-select";
+    select.title = option.description || option.name;
+    for (const value of values) {
+      const opt = document.createElement("option");
+      opt.value = value.value;
+      opt.textContent = value.name ?? value.value;
+      select.append(opt);
+    }
+    select.value = option.currentValue;
+    select.onchange = () => changeConfigOption(conversation.id, option.id, select.value, option.name);
+    box.append(select);
+  }
+}
+
+async function changeConfigOption(conversationId, configId, value, label) {
+  try {
+    await api(`/api/conversations/${conversationId}/config`, {
+      method: "POST",
+      body: { configId, value },
+    });
+    toast(`${label ?? "配置"}已切换`, "ok");
+  } catch (error) {
+    toast(error.message, "error");
+    await refreshMessages();
+  }
+}
+
+function renderMessage(message) {  const div = document.createElement("div");
   div.className = `message ${message.role}${message.status === "error" ? " error" : ""}${message.status === "streaming" ? " streaming" : ""}`;
   div.dataset.id = message.id;
   const content = document.createElement("span");
@@ -244,6 +293,12 @@ function openStream(conversationId) {
 
   source.addEventListener("permission_request", (event) => {
     showPermissionDialog(state.conversation.id, JSON.parse(event.data));
+  });
+
+  source.addEventListener("config_update", async () => {
+    const data = await api(`/api/conversations/${state.conversation.id}`);
+    state.conversation = data.conversation;
+    renderConfigSelects(data.conversation);
   });
 
   source.addEventListener("agent_exit", (event) => {
