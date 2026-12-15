@@ -137,6 +137,16 @@ async function selectConversation(id) {
   renderChat(data);
   await loadConversations();
   openStream(id);
+  // 打开会话即建立 Agent 连接，让模型等配置选择器立即可用
+  if (!Array.isArray(data.conversation.config_options) || data.conversation.config_options.length === 0) {
+    try {
+      const connected = await api(`/api/conversations/${id}/connect`, { method: "POST" });
+      state.conversation = connected.conversation;
+      renderConfigSelects(connected.conversation);
+    } catch (error) {
+      toast(error.message, "error", 6000);
+    }
+  }
 }
 
 /* ---------- Chat rendering ---------- */

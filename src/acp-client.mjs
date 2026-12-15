@@ -266,6 +266,16 @@ export class AgentManager {
     }
   }
 
+  /**
+   * Eagerly start the agent process and create/resume its session so that
+   * config selectors (model, reasoning effort, …) are available before the
+   * first prompt.
+   */
+  async connect(conversation) {
+    const runtime = await this.ensure(conversation);
+    return runtime.ensureSession();
+  }
+
   async setConfigOption(conversation, configId, value) {
     const runtime = await this.ensure(conversation);
     if (!runtime.sessionId) {

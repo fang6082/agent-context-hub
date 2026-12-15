@@ -291,6 +291,21 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
       broadcast(id, "agent_switched", { agent: body.agent });
       return json200(db.getConversation(id));
     }],
+    ["POST", /^\/api\/conversations\/(?<id>[^/]+)\/connect$/, async (_req, _res, _body, { id }) => {
+      const conversation = db.getConversation(id);
+      if (!conversation) throw httpError(404, "会话不存在");
+      if (turns.has(id)) throw httpError(409, "该会话正在执行任务");
+      const workspace = db.getWorkspace(conversation.workspace_id);
+      await manager.connect({ ...conversation, workspacePath: workspace.path });
+      const updated = db.getConversation(id);
+      let configOptions = [];
+      try {
+        configOptions = updated.config_options ? JSON.parse(updated.config_options) : [];
+      } catch {
+        configOptions = [];
+      }
+      return json200({ conversation: { ...updated, config_options: configOptions } });
+    }],
     ["POST", /^\/api\/conversations\/(?<id>[^/]+)\/config$/, async (_req, _res, body, { id }) => {
       const conversation = db.getConversation(id);
       if (!conversation) throw httpError(404, "会话不存在");
