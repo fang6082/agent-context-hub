@@ -1,3 +1,5 @@
+import { renderMarkdown } from "./markdown.js";
+
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -8,6 +10,8 @@ const state = {
   workspaces: [],
   paletteIndex: 0,
   paletteItems: [],
+  pendingAttachments: [],
+  uploading: 0,
 };
 
 /* ---------- Theme (浅色 / 深色 / 随系统) ---------- */
@@ -175,6 +179,8 @@ function deleteButton(onDelete) {
 async function selectConversation(id) {
   const data = await api(`/api/conversations/${id}`);
   state.conversation = data.conversation;
+  state.pendingAttachments = [];
+  renderAttachmentStrip();
   $("status-agent").textContent = `${agentLabel(data.conversation.agent)} · ${data.conversation.id.slice(0, 8)}`;
   renderChat(data);
   await loadConversations();
@@ -260,12 +266,21 @@ async function changeConfigOption(conversationId, configId, value, label) {
   }
 }
 
-function renderMessage(message) {  const div = document.createElement("div");
+function renderMessage(message) {
+  const div = document.createElement("div");
   div.className = `message ${message.role}${message.status === "error" ? " error" : ""}${message.status === "streaming" ? " streaming" : ""}`;
   div.dataset.id = message.id;
-  const content = document.createElement("span");
-  content.textContent = message.content || "";
+
+  const content = document.createElement("div");
+  content.className = "message-body";
   div.append(content);
+  setMessageContent(div, message.content || "");
+
+  const attachments = message.attachmentDetails ?? [];
+  if (attachments.length) {
+    div.append(renderAttachmentList(attachments));
+  }
+
   if (message.status && message.status !== "done" && message.status !== "streaming") {
     const status = document.createElement("span");
     status.className = "status";
@@ -275,13 +290,57 @@ function renderMessage(message) {  const div = document.createElement("div");
   return div;
 }
 
+function setMessageContent(messageEl, text) {
+  const body = messageEl.querySelector(".message-body");
+  if (!body) return;
+  body.classList.add("markdown-body");
+  body.innerHTML = renderMarkdown(text);
+}
+
+function renderAttachmentList(attachments) {
+  const wrap = document.createElement("div");
+  wrap.className = "attachment-list";
+  for (const attachment of attachments) {
+    const isImage = attachment.mime_type?.startsWith("image/");
+    if (isImage) {
+      const link = document.createElement("a");
+      link.href = `/api/attachments/${attachment.id}`;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.className = "attachment-thumb";
+      const img = document.createElement("img");
+      img.src = `/api/attachments/${attachment.id}`;
+      img.alt = attachment.name;
+      img.loading = "lazy";
+      link.append(img);
+      wrap.append(link);
+    } else {
+      const link = document.createElement("a");
+      link.className = "attachment-chip";
+      link.href = `/api/attachments/${attachment.id}`;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.innerHTML = `<span class="file-icon">▤</span><span class="file-name">${escapeHtml(attachment.name)}</span><span class="file-size">${formatSize(attachment.size)}</span>`;
+      wrap.append(link);
+    }
+  }
+  return wrap;
+}
+
+function formatSize(bytes) {
+  if (!Number.isFinite(bytes)) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 function scrollBottom() {
   const box = $("messages");
   box.scrollTop = box.scrollHeight;
 }
 
 function setTurnUi() {
-  $("send-button").disabled = state.turnActive;
+  $("send-button").disabled = state.turnActive || state.uploading > 0;
   $("cancel-button").hidden = !state.turnActive;
 }
 
@@ -291,6 +350,99 @@ function appendChip(text, warn = false) {
   chip.textContent = text;
   $("messages").append(chip);
   scrollBottom();
+}
+
+/* ---------- Attachments ---------- */
+async function uploadFile(file) {
+  if (!state.conversation) {
+    toast("请先打开一个会话", "error");
+    return;
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    toast(`${file.name} 超过 25MB 上限`, "error");
+    return;
+  }
+  state.uploading += 1;
+  setTurnUi();
+  const placeholder = { id: `pending-${Date.now()}-${Math.random()}`, name: file.name, pending: true, size: file.size };
+  state.pendingAttachments.push(placeholder);
+  renderAttachmentStrip();
+  try {
+    const response = await fetch(`/api/conversations/${state.conversation.id}/attachments`, {
+      method: "POST",
+      headers: {
+        "content-type": file.type || "application/octet-stream",
+        "x-file-name": encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || `上传失败 (${response.status})`);
+    }
+    const row = await response.json();
+    state.pendingAttachments = state.pendingAttachments.filter((item) => item.id !== placeholder.id);
+    state.pendingAttachments.push(row);
+    renderAttachmentStrip();
+  } catch (error) {
+    state.pendingAttachments = state.pendingAttachments.filter((item) => item.id !== placeholder.id);
+    renderAttachmentStrip();
+    toast(error.message, "error");
+  } finally {
+    state.uploading -= 1;
+    setTurnUi();
+  }
+}
+
+async function addPathAttachment(path) {
+  if (!state.conversation) {
+    toast("请先打开一个会话", "error");
+    return;
+  }
+  try {
+    const row = await api(`/api/conversations/${state.conversation.id}/attachments/path`, {
+      method: "POST",
+      body: { path },
+    });
+    state.pendingAttachments.push(row);
+    renderAttachmentStrip();
+    toast("已添加路径引用", "ok");
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+function renderAttachmentStrip() {
+  const strip = $("attachment-strip");
+  const items = state.pendingAttachments;
+  strip.innerHTML = "";
+  strip.hidden = items.length === 0;
+  for (const item of items) {
+    const chip = document.createElement("div");
+    chip.className = "pending-attachment" + (item.pending ? " pending" : "");
+    const isImage = item.mime_type?.startsWith("image/");
+    if (isImage && !item.pending) {
+      chip.innerHTML = `<img src="/api/attachments/${item.id}" alt="">`;
+    } else {
+      chip.innerHTML = `<span class="file-icon">▤</span>`;
+    }
+    const label = document.createElement("span");
+    label.className = "pending-name";
+    label.textContent = item.name;
+    chip.append(label);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "pending-remove";
+    remove.textContent = "✕";
+    remove.title = "移除";
+    remove.onclick = () => {
+      state.pendingAttachments = state.pendingAttachments.filter((other) => other.id !== item.id);
+      renderAttachmentStrip();
+      setTurnUi();
+    };
+    chip.append(remove);
+    strip.append(chip);
+  }
 }
 
 /* ---------- SSE stream ---------- */
@@ -305,6 +457,8 @@ function openStream(conversationId) {
     const data = JSON.parse(event.data);
     state.turnActive = true;
     state.currentAssistantId = data.assistantId;
+    state.streamBuffer = "";
+    state.streamImages = [];
     setTurnUi();
     if (data.userMessage) $("messages").append(renderMessage(data.userMessage));
     $("messages").append(renderMessage({
@@ -313,18 +467,31 @@ function openStream(conversationId) {
       content: "",
       status: "streaming",
     }));
+    renderAttachmentStrip();
     scrollBottom();
   });
 
   source.addEventListener("session_update", (event) => {
     const update = JSON.parse(event.data);
-    if (update.sessionUpdate === "agent_message_chunk" && update.content?.type === "text") {
-      const target = document.querySelector(
-        `.message[data-id="${state.currentAssistantId}"] > span:first-child`,
-      );
-      if (target) {
-        target.textContent += update.content.text;
+    const messageEl = document.querySelector(`.message[data-id="${state.currentAssistantId}"]`);
+
+    if (update.sessionUpdate === "agent_message_chunk") {
+      if (update.content?.type === "text") {
+        state.streamBuffer += update.content.text;
+        if (messageEl) {
+          setMessageContent(messageEl, state.streamBuffer);
+          scrollBottom();
+        }
+        return;
+      }
+      if (update.content?.type === "image" && messageEl) {
+        const img = document.createElement("img");
+        img.className = "md-image";
+        img.src = `data:${update.content.mimeType};base64,${update.content.data}`;
+        img.alt = "Agent 图片";
+        messageEl.append(img);
         scrollBottom();
+        return;
       }
       return;
     }
@@ -639,11 +806,18 @@ $("message-form").onsubmit = async (event) => {
   event.preventDefault();
   const input = $("message-input");
   const text = input.value.trim();
-  if (!text || state.turnActive) return;
+  const ready = state.pendingAttachments.filter((item) => !item.pending);
+  if ((!text && ready.length === 0) || state.turnActive || state.uploading > 0) return;
   input.value = "";
   autoResize(input);
+  const attachmentIds = ready.map((item) => item.id);
+  state.pendingAttachments = [];
+  renderAttachmentStrip();
   try {
-    await api(`/api/conversations/${state.conversation.id}/messages`, { method: "POST", body: { text } });
+    await api(`/api/conversations/${state.conversation.id}/messages`, {
+      method: "POST",
+      body: { text, attachmentIds },
+    });
   } catch (error) {
     toast(error.message, "error");
   }
@@ -653,6 +827,80 @@ function autoResize(textarea) {
   textarea.style.height = "auto";
   textarea.style.height = Math.min(textarea.scrollHeight, 160) + "px";
 }
+
+/* ---------- Attachment inputs: button, drag & drop, paste ---------- */
+$("attach-button").onclick = () => $("attach-input").click();
+
+$("attach-input").onchange = async (event) => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  for (const file of files) await uploadFile(file);
+};
+
+let dragDepth = 0;
+function isFileDrag(event) {
+  return [...(event.dataTransfer?.types ?? [])].includes("Files");
+}
+
+window.addEventListener("dragenter", (event) => {
+  if (!isFileDrag(event) || !state.conversation) return;
+  event.preventDefault();
+  dragDepth += 1;
+  $("drop-overlay").hidden = false;
+});
+window.addEventListener("dragover", (event) => {
+  if (!isFileDrag(event) || !state.conversation) return;
+  event.preventDefault();
+});
+window.addEventListener("dragleave", (event) => {
+  if (!isFileDrag(event) || !state.conversation) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) $("drop-overlay").hidden = true;
+});
+window.addEventListener("drop", async (event) => {
+  if (!isFileDrag(event) || !state.conversation) return;
+  event.preventDefault();
+  dragDepth = 0;
+  $("drop-overlay").hidden = true;
+
+  const droppedText = event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain");
+  const files = [...(event.dataTransfer.files ?? [])];
+  if (files.length) {
+    for (const file of files) await uploadFile(file);
+    return;
+  }
+  // 没有文件对象但带有路径文本：作为路径引用添加
+  const guessPath = droppedText
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line.startsWith("/") || line.startsWith("file://"));
+  if (guessPath) {
+    await addPathAttachment(guessPath.replace(/^file:\/\//, ""));
+  }
+});
+
+$("message-input").addEventListener("paste", async (event) => {
+  const files = [...(event.clipboardData?.files ?? [])];
+  if (!files.length) return;
+  event.preventDefault();
+  for (const file of files) await uploadFile(file);
+});
+
+// 代码块「复制」按钮（事件委托）
+$("messages").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-copy]");
+  if (!button) return;
+  const code = button.closest(".md-code")?.querySelector("code")?.textContent ?? "";
+  try {
+    await navigator.clipboard.writeText(code);
+    button.textContent = "已复制";
+    setTimeout(() => {
+      button.textContent = "复制";
+    }, 1500);
+  } catch {
+    toast("复制失败，请手动选择文本", "error");
+  }
+});
 
 $("message-input").addEventListener("input", (event) => autoResize(event.target));
 $("message-input").addEventListener("keydown", (event) => {

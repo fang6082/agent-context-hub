@@ -1,7 +1,8 @@
 import { createServer } from "node:http";
-import { readFile, stat, readdir, realpath } from "node:fs/promises";
+import { readFile, stat, readdir, realpath, mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { extname, join, normalize, resolve, dirname } from "node:path";
+import { extname, join, normalize, resolve, dirname, basename } from "node:path";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "./db.mjs";
 import { AgentManager, conversationContextPackage } from "./acp-client.mjs";
@@ -9,6 +10,8 @@ import { startModelSync, defaultDesktopHome, defaultDshHome } from "./sync-model
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PUBLIC_DIR = join(ROOT, "public");
+const ATTACHMENT_DIR = join(ROOT, "data", "attachments");
+const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const PORT = Number(process.env.PORT || 4317);
 
 const MIME = {
@@ -29,6 +32,34 @@ function httpError(status, message) {
   const error = new Error(message);
   error.status = status;
   return error;
+}
+
+const MIME_BY_EXT = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain",
+  ".md": "text/markdown",
+  ".json": "application/json",
+  ".csv": "text/csv",
+  ".html": "text/html",
+  ".css": "text/css",
+  ".js": "text/javascript",
+  ".ts": "text/plain",
+  ".py": "text/plain",
+  ".zip": "application/zip",
+  ".mp4": "video/mp4",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+};
+
+function guessMimeType(name, declared) {
+  if (declared && declared !== "application/octet-stream" && declared.includes("/")) return declared;
+  return MIME_BY_EXT[extname(String(name)).toLowerCase()] ?? "application/octet-stream";
 }
 
 async function readBody(req) {
@@ -67,6 +98,8 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
       },
       getConversation: (conversationId) => db.getConversation(conversationId),
       emit: (conversationId, type, payload) => {
+        // 会话可能在运行中被删除；迟到的子进程事件不能再写库，也不能让服务崩溃。
+        if (!db.getConversation(conversationId)) return;
         if (type === "session_update") {
           handleSessionUpdate(conversationId, payload);
           return;
@@ -80,6 +113,31 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
 
   // Track the assistant message being streamed per conversation.
   const streamingMessages = new Map();
+
+  /**
+   * 把 Agent 返回的图片落到本地附件目录，并在消息内容里追加 Markdown 图片引用，
+   * 这样刷新页面后图片依然可见。
+   */
+  async function persistAgentImage(conversationId, messageId, mimeType, base64) {
+    try {
+      const ext = (mimeType ?? "image/png").split("/")[1]?.replace("+xml", "") ?? "png";
+      const dir = join(ATTACHMENT_DIR, conversationId);
+      await mkdir(dir, { recursive: true });
+      const target = join(dir, `agent-${randomUUID().slice(0, 8)}.${ext}`);
+      const data = Buffer.from(base64, "base64");
+      await writeFile(target, data);
+      const row = db.addAttachment({
+        conversationId,
+        name: `agent-image.${ext}`,
+        path: target,
+        mimeType: mimeType ?? "image/png",
+        size: data.length,
+      });
+      db.appendMessageContent(messageId, `\n\n![Agent 图片](/api/attachments/${row.id})\n\n`);
+    } catch (error) {
+      console.error("[agent-image] persist failed:", error.message);
+    }
+  }
 
   function handleSessionUpdate(conversationId, update) {
     broadcast(conversationId, "session_update", update);
@@ -95,18 +153,32 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
       }
       return;
     }
+    if (update?.sessionUpdate === "agent_message_chunk" && update.content?.type === "image") {
+      const messageId = streamingMessages.get(conversationId);
+      const { mimeType, data } = update.content;
+      if (messageId && data) {
+        void persistAgentImage(conversationId, messageId, mimeType, data);
+      }
+      return;
+    }
     if (update?.sessionUpdate && update.sessionUpdate !== "agent_message_chunk") {
       db.addEvent({ conversationId, type: "session_update", payload: update });
     }
   }
 
-  async function runTurn(conversationRow, text, { archive = false } = {}) {
+  async function runTurn(conversationRow, text, { archive = false, attachmentIds = [] } = {}) {
     const workspace = db.getWorkspace(conversationRow.workspace_id);
     const conversation = { ...conversationRow, workspacePath: workspace.path };
 
+    const attachmentRows = db.listAttachments(attachmentIds);
     const userMessage = archive
       ? null
-      : db.addMessage({ conversationId: conversation.id, role: "user", content: text });
+      : db.addMessage({
+          conversationId: conversation.id,
+          role: "user",
+          content: text,
+          attachments: attachmentRows.length ? attachmentRows.map((row) => row.id) : null,
+        });
     const assistant = db.addMessage({
       conversationId: conversation.id,
       role: archive ? "summary" : "assistant",
@@ -130,18 +202,35 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
           workspace,
           items,
           task: conversation.title,
-          userMessage: text,
+          userMessage: text.trim() || "（用户发送了附件，未附加文字说明）",
         });
       }
 
+      const promptFallback = attachmentRows.length
+        ? "请查看我发送的附件，并结合之前的工作继续。"
+        : "";
       const promptText = archive
         ? "请把本次工作整理为一份任务摘要，包含：目标、关键决定、完成内容、未完成事项、下次继续建议。只输出摘要正文，不要调用工具。"
-        : text;
+        : text.trim() || promptFallback;
+
+      const attachments = [];
+      for (const row of attachmentRows) {
+        const descriptor = { name: row.name, path: row.path, mimeType: row.mime_type, size: row.size };
+        if (row.mime_type?.startsWith("image/")) {
+          try {
+            descriptor.dataBase64 = (await readFile(row.path)).toString("base64");
+          } catch {
+            // 读不到文件时退化为路径引用
+          }
+        }
+        attachments.push(descriptor);
+      }
 
       const { stopReason } = await manager.prompt({
         conversation,
         text: promptText,
         context: contextText,
+        attachments,
         signal: controller.signal,
       });
 
@@ -256,9 +345,15 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
       } catch {
         configOptions = [];
       }
+      const messages = db.listMessages(id).map((message) => ({
+        ...message,
+        attachmentDetails: message.attachments
+          ? db.listAttachments(JSON.parse(message.attachments))
+          : [],
+      }));
       return json200({
         conversation: { ...conversation, config_options: configOptions },
-        messages: db.listMessages(id),
+        messages,
         events: db.listEvents(id),
       });
     }],
@@ -270,12 +365,79 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
     ["POST", /^\/api\/conversations\/(?<id>[^/]+)\/messages$/, async (_req, _res, body, { id }) => {
       const conversation = db.getConversation(id);
       if (!conversation) throw httpError(404, "会话不存在");
-      if (!body?.text?.trim()) throw httpError(400, "消息不能为空");
+      const hasAttachments = Array.isArray(body?.attachmentIds) && body.attachmentIds.length > 0;
+      if (!body?.text?.trim() && !hasAttachments) throw httpError(400, "消息不能为空");
       if (turns.has(id)) throw httpError(409, "该会话正在执行任务");
-      runTurn(conversation, body.text.trim()).catch((error) => {
+      runTurn(conversation, body?.text?.trim() ?? "", {
+        attachmentIds: hasAttachments ? body.attachmentIds : [],
+      }).catch((error) => {
         broadcast(id, "turn_error", { message: error.message });
       });
       return json202({ started: true });
+    }],
+    ["POST", /^\/api\/conversations\/(?<id>[^/]+)\/attachments$/, async (req, _res, _body, { id }) => {
+      const conversation = db.getConversation(id);
+      if (!conversation) throw httpError(404, "会话不存在");
+      const rawName = req.headers["x-file-name"];
+      if (!rawName) throw httpError(400, "缺少 x-file-name 请求头");
+      const name = decodeURIComponent(String(rawName));
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > MAX_ATTACHMENT_BYTES) throw httpError(413, "文件超过 25MB 上限");
+        chunks.push(chunk);
+      }
+      const data = Buffer.concat(chunks);
+      const mimeType = guessMimeType(name, req.headers["content-type"]);
+      const dir = join(ATTACHMENT_DIR, id);
+      await mkdir(dir, { recursive: true });
+      const safeName = basename(name).replaceAll(/[^\w.\-\u4e00-\u9fa5]/g, "_");
+      const target = join(dir, `${randomUUID().slice(0, 8)}-${safeName}`);
+      await writeFile(target, data);
+      const row = db.addAttachment({ conversationId: id, name, path: target, mimeType, size: data.length });
+      return json201(row);
+    }],
+    ["POST", /^\/api\/conversations\/(?<id>[^/]+)\/attachments\/path$/, async (_req, _res, body, { id }) => {
+      const conversation = db.getConversation(id);
+      if (!conversation) throw httpError(404, "会话不存在");
+      if (!body?.path || typeof body.path !== "string") throw httpError(400, "需要 path");
+      let resolved;
+      try {
+        resolved = await realpath(body.path);
+        const info = await stat(resolved);
+        if (!info.isFile()) throw new Error("not-file");
+        if (info.size > MAX_ATTACHMENT_BYTES) throw httpError(413, "文件超过 25MB 上限");
+        const row = db.addAttachment({
+          conversationId: id,
+          name: body.name || basename(resolved),
+          path: resolved,
+          mimeType: guessMimeType(resolved, null),
+          size: info.size,
+        });
+        return json201(row);
+      } catch (error) {
+        if (error.status) throw error;
+        throw httpError(400, "路径不存在或不是文件");
+      }
+    }],
+    ["GET", /^\/api\/attachments\/(?<id>[^/]+)$/, async (req, res, _body, { id }) => {
+      const row = db.getAttachment(id);
+      if (!row) throw httpError(404, "附件不存在");
+      let content;
+      try {
+        content = await readFile(row.path);
+      } catch {
+        throw httpError(410, "附件文件已被移动或删除");
+      }
+      res.writeHead(200, {
+        "content-type": row.mime_type,
+        "content-length": content.length,
+        "cache-control": "no-cache",
+        "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(row.name)}`,
+      });
+      res.end(content);
+      return KEEP_OPEN;
     }],
     ["POST", /^\/api\/conversations\/(?<id>[^/]+)\/cancel$/, async (_req, _res, _body, { id }) => {
       turns.get(id)?.abort();
@@ -415,7 +577,8 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
           if (method !== req.method) continue;
           const match = url.pathname.match(pattern);
           if (!match) continue;
-          const body = method === "POST" || method === "PATCH" ? await readBody(req) : {};
+          const isJson = String(req.headers["content-type"] ?? "").includes("json");
+          const body = (method === "POST" || method === "PATCH") && isJson ? await readBody(req) : {};
           const result = await handler(req, res, body, match.groups ?? {});
           if (result === KEEP_OPEN) return;
           json(res, result.status, result.body);

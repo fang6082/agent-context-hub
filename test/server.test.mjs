@@ -9,8 +9,8 @@ import { openDatabase } from "../src/db.mjs";
 
 function fakeManager(calls) {
   return {
-    async prompt({ conversation, text, context }) {
-      calls.push({ conversationId: conversation.id, text, context });
+    async prompt({ conversation, text, context, attachments }) {
+      calls.push({ conversationId: conversation.id, text, context, attachments });
       return { stopReason: "end_turn" };
     },
     async switchAgent() {},
@@ -141,5 +141,64 @@ test("workspace, conversation, context, and turn flow over HTTP", async () => {
     assert.equal(denied.status, 404);
 
     hub.db.deleteConversation(conversationId);
+  });
+});
+
+test("attachments can be uploaded, referenced by path, downloaded, and sent with a message", async () => {
+  await withHub(async (base, calls, hub) => {
+    const dir = mkdtempSync(join(tmpdir(), "hub-attach-"));
+    const workspace = await post(base, "/api/workspaces", { name: "attach-demo", path: dir });
+    const workspaceId = workspace.body.id;
+    const conversation = await post(base, `/api/workspaces/${workspaceId}/conversations`, {
+      title: "附件测试",
+      agent: "dsh",
+    });
+    const conversationId = conversation.body.id;
+
+    // 上传一个文本文件（二进制 body + x-file-name）
+    const upload = await fetch(`${base}/api/conversations/${conversationId}/attachments`, {
+      method: "POST",
+      headers: {
+        "content-type": "text/plain",
+        "x-file-name": encodeURIComponent("说明.md"),
+      },
+      body: "hello attachment",
+    });
+    assert.equal(upload.status, 201);
+    const uploaded = await upload.json();
+    assert.equal(uploaded.name, "说明.md");
+    assert.equal(uploaded.size, 16);
+
+    // 下载内容一致
+    const download = await fetch(`${base}/api/attachments/${uploaded.id}`);
+    assert.equal(download.status, 200);
+    assert.equal(await download.text(), "hello attachment");
+
+    // 路径引用附件
+    const localFile = join(dir, "notes.txt");
+    await import("node:fs/promises").then((fs) => fs.writeFile(localFile, "from path"));
+    const byPath = await post(base, `/api/conversations/${conversationId}/attachments/path`, { path: localFile });
+    assert.equal(byPath.status, 201);
+    assert.equal(byPath.body.name, "notes.txt");
+
+    const missing = await post(base, `/api/conversations/${conversationId}/attachments/path`, { path: "/no/such/file" });
+    assert.equal(missing.status, 400);
+
+    // 带附件发送消息：无文本也允许
+    const sent = await post(base, `/api/conversations/${conversationId}/messages`, {
+      text: "",
+      attachmentIds: [uploaded.id, byPath.body.id],
+    });
+    assert.equal(sent.status, 202);
+    await waitFor(() => calls.length === 1);
+    assert.equal(calls[0].attachments.length, 2);
+    assert.ok(calls[0].attachments.some((item) => item.name === "说明.md"));
+
+    // 消息详情里带附件元数据
+    await waitFor(async () => {
+      const detail = await get(base, `/api/conversations/${conversationId}`);
+      const userMessage = detail.body.messages.find((m) => m.role === "user");
+      return userMessage?.attachmentDetails?.length === 2;
+    });
   });
 });

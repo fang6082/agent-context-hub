@@ -48,6 +48,16 @@ CREATE TABLE IF NOT EXISTS events (
   payload TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS attachments (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  path TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_conversation ON attachments(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_conversations_workspace ON conversations(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_context_workspace ON context_items(workspace_id);
@@ -73,6 +83,11 @@ export function openDatabase(file = resolve("data", "hub.sqlite")) {
     } catch {
       // Column already exists.
     }
+  }
+  try {
+    db.exec("ALTER TABLE messages ADD COLUMN attachments TEXT");
+  } catch {
+    // Column already exists.
   }
 
   const insertWorkspace = db.prepare(
@@ -181,10 +196,37 @@ export function openDatabase(file = resolve("data", "hub.sqlite")) {
         .prepare("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid")
         .all(conversationId);
     },
-    addMessage({ conversationId, role, content = "", status = "done" }) {
+    addMessage({ conversationId, role, content = "", status = "done", attachments = null }) {
       const row = { id: randomUUID(), conversation_id: conversationId, role, content, status, created_at: now() };
       insertMessage.run(row.id, row.conversation_id, row.role, row.content, row.status, row.created_at);
+      if (attachments) {
+        db.prepare("UPDATE messages SET attachments = ? WHERE id = ?").run(JSON.stringify(attachments), row.id);
+        row.attachments = JSON.stringify(attachments);
+      }
       return row;
+    },
+    addAttachment({ conversationId, name, path, mimeType, size }) {
+      const row = {
+        id: randomUUID(),
+        conversation_id: conversationId,
+        name,
+        path,
+        mime_type: mimeType,
+        size,
+        created_at: now(),
+      };
+      db.prepare(
+        "INSERT INTO attachments (id, conversation_id, name, path, mime_type, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      ).run(row.id, row.conversation_id, row.name, row.path, row.mime_type, row.size, row.created_at);
+      return row;
+    },
+    getAttachment(id) {
+      return db.prepare("SELECT * FROM attachments WHERE id = ?").get(id);
+    },
+    listAttachments(ids) {
+      if (!ids?.length) return [];
+      const marks = ids.map(() => "?").join(",");
+      return db.prepare(`SELECT * FROM attachments WHERE id IN (${marks})`).all(...ids);
     },
     appendMessageContent(id, chunk) {
       db.prepare("UPDATE messages SET content = content || ? WHERE id = ?").run(chunk, id);

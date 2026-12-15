@@ -240,8 +240,10 @@ export class AgentManager {
 
   /**
    * Run one prompt turn. Streams events through emit(). Returns final text.
+   * attachments: [{ name, path, mimeType, dataBase64? }] — 图片在 Agent 声明
+   * 支持时走 image 块，否则一律降级为 resource_link（Agent 可读取的路径引用）。
    */
-  async prompt({ conversation, text, context, signal }) {
+  async prompt({ conversation, text, context, attachments = [], signal }) {
     const runtime = await this.ensure(conversation);
     if (runtime.busy) {
       throw new Error("该会话正在执行任务，请先等待完成或点击停止。");
@@ -250,9 +252,25 @@ export class AgentManager {
     try {
       await runtime.ensureSession();
       const promptText = context ? `${context}\n\n${text}` : text;
+      const blocks = [{ type: "text", text: promptText }];
+      const imageOk = runtime.capabilities?.promptCapabilities?.image === true;
+      for (const attachment of attachments) {
+        const isImage = attachment.mimeType?.startsWith("image/");
+        if (isImage && imageOk && attachment.dataBase64) {
+          blocks.push({ type: "image", data: attachment.dataBase64, mimeType: attachment.mimeType });
+        } else {
+          blocks.push({
+            type: "resource_link",
+            uri: `file://${attachment.path}`,
+            name: attachment.name,
+            mimeType: attachment.mimeType ?? null,
+            size: attachment.size ?? null,
+          });
+        }
+      }
       const response = await runtime.ctx.request(
         methods.agent.session.prompt,
-        { sessionId: runtime.sessionId, prompt: [{ type: "text", text: promptText }] },
+        { sessionId: runtime.sessionId, prompt: blocks },
         signal ? { cancellationSignal: signal, stopWaitingOnCancel: false } : undefined,
       );
       return { stopReason: response.stopReason };

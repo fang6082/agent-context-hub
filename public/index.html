@@ -68,12 +68,16 @@
       </div>
       <div id="messages" hidden></div>
       <div id="composer-wrap" hidden>
+        <div id="attachment-strip" hidden></div>
         <form id="message-form">
-          <textarea id="message-input" placeholder="输入消息，Enter 发送，Shift+Enter 换行" rows="1"></textarea>
+          <button type="button" id="attach-button" class="composer-icon" title="添加图片或附件" aria-label="添加附件">＋</button>
+          <input id="attach-input" type="file" multiple hidden>
+          <textarea id="message-input" placeholder="输入消息，Enter 发送，Shift+Enter 换行；可拖入文件或粘贴图片" rows="1"></textarea>
           <button type="submit" id="send-button" title="发送" aria-label="发送">➤</button>
           <button type="button" id="cancel-button" title="停止" aria-label="停止" hidden>■</button>
         </form>
       </div>
+      <div id="drop-overlay" hidden><div class="drop-card">松开以添加附件</div></div>
     </main>
   </div>
 

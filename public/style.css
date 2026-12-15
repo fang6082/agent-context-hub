@@ -420,10 +420,9 @@ button.ghost:hover:not(:disabled) { color: var(--accent); border-color: var(--ac
   gap: 14px;
 }
 .message {
-  max-width: min(72%, 760px);
+  max-width: min(78%, 820px);
   padding: 13px 17px;
   border-radius: 14px;
-  white-space: pre-wrap;
   word-break: break-word;
   line-height: 1.68;
   font-size: 14px;
@@ -516,6 +515,208 @@ button.ghost:hover:not(:disabled) { color: var(--accent); border-color: var(--ac
   align-items: center;
   justify-content: center;
 }
+.composer-icon {
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
+  flex-shrink: 0;
+  margin-bottom: 2px;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+}
+.composer-icon:hover { color: var(--accent); background: var(--accent-dim); filter: none; box-shadow: none; }
+
+/* 待发送附件条 */
+#attachment-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 4px 10px;
+}
+.pending-attachment {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 240px;
+  padding: 5px 8px 5px 6px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  font-size: 12px;
+}
+.pending-attachment.pending { opacity: 0.55; }
+.pending-attachment img {
+  width: 30px;
+  height: 30px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.pending-attachment .file-icon { color: var(--accent); font-size: 15px; }
+.pending-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.pending-remove {
+  min-height: 0;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  border: none;
+  flex-shrink: 0;
+}
+.pending-remove:hover { color: var(--danger); filter: none; box-shadow: none; }
+
+/* 拖放浮层 */
+#drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 10, 16, 0.6);
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+}
+.drop-card {
+  padding: 26px 42px;
+  border: 2px dashed var(--accent);
+  border-radius: 16px;
+  background: var(--panel-solid);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 550;
+}
+
+/* ---------- Markdown 内容 ---------- */
+.message-body { min-width: 0; }
+.markdown-body > *:first-child { margin-top: 0; }
+.markdown-body > *:last-child { margin-bottom: 0; }
+.markdown-body p { margin: 0 0 10px; }
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5 {
+  margin: 16px 0 8px;
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  font-weight: 600;
+}
+.markdown-body h3 { font-size: 14px; }
+.markdown-body h4, .markdown-body h5 { font-size: 13px; }
+.markdown-body ul, .markdown-body ol { margin: 0 0 10px; padding-left: 22px; }
+.markdown-body li { margin-bottom: 4px; }
+.markdown-body blockquote {
+  margin: 0 0 10px;
+  padding: 6px 14px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--muted);
+}
+.markdown-body hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+.markdown-body a { color: var(--accent); text-decoration: none; }
+.markdown-body a:hover { text-decoration: underline; }
+.markdown-body strong { font-weight: 650; color: var(--text); }
+.markdown-body code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+}
+.markdown-body .md-image {
+  max-width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  margin: 8px 0;
+  display: block;
+}
+.md-code {
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--code-bg);
+}
+.md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+}
+.md-lang {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.md-copy {
+  min-height: 0;
+  padding: 3px 9px;
+  font-size: 11px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.md-copy:hover { color: var(--accent); border-color: var(--accent); filter: none; box-shadow: none; }
+.md-code pre { margin: 0; padding: 12px 14px; overflow-x: auto; }
+.md-code code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre;
+}
+.md-table-wrap { overflow-x: auto; margin: 0 0 12px; }
+.markdown-body table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.markdown-body th, .markdown-body td {
+  border: 1px solid var(--border);
+  padding: 7px 11px;
+  text-align: left;
+}
+.markdown-body th { background: var(--panel-2); font-weight: 600; }
+
+/* 消息中的附件 */
+.attachment-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.attachment-thumb img {
+  max-width: 220px;
+  max-height: 180px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  display: block;
+}
+.attachment-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+.attachment-chip:hover { border-color: var(--accent); text-decoration: none; }
+.attachment-chip .file-icon { color: var(--accent); }
+.attachment-chip .file-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-chip .file-size { color: var(--muted); font-family: var(--mono); font-size: 10.5px; }
 
 /* ---------- Statusbar ---------- */
 #statusbar {
