@@ -100,6 +100,20 @@ async function loadWorkspaces() {
     li.className = "item" + (state.workspace?.id === workspace.id ? " active" : "");
     li.innerHTML = `<div class="name">${escapeHtml(workspace.name)}</div><div class="sub">${escapeHtml(workspace.path)}</div>`;
     li.onclick = () => selectWorkspace(workspace);
+    li.append(deleteButton(async () => {
+      if (!(await confirmDialog(`删除工作区「${workspace.name}」？其中的所有会话和上下文也会一并删除。`))) return;
+      await api(`/api/workspaces/${workspace.id}`, { method: "DELETE" });
+      if (state.workspace?.id === workspace.id) {
+        state.workspace = null;
+        state.conversation = null;
+        closeStream();
+        renderChat(null);
+        $("status-agent").textContent = "";
+        $("context-panel").hidden = true;
+      }
+      await Promise.all([loadWorkspaces(), loadConversations()]);
+      toast("工作区已删除", "ok");
+    }));
     list.append(li);
   }
 }
@@ -126,8 +140,36 @@ async function loadConversations() {
     li.className = "item" + (state.conversation?.id === conversation.id ? " active" : "");
     li.innerHTML = `<div class="name">${escapeHtml(conversation.title)}</div><div class="sub">${agentLabel(conversation.agent)} · ${conversation.status.toUpperCase()}</div>`;
     li.onclick = () => selectConversation(conversation.id);
+    li.append(deleteButton(async () => {
+      if (!(await confirmDialog(`删除会话「${conversation.title}」？消息记录将一并删除。`))) return;
+      await api(`/api/conversations/${conversation.id}`, { method: "DELETE" });
+      if (state.conversation?.id === conversation.id) {
+        state.conversation = null;
+        closeStream();
+        renderChat(null);
+        $("status-agent").textContent = "";
+      }
+      await loadConversations();
+      toast("会话已删除", "ok");
+    }));
     list.append(li);
   }
+}
+
+function deleteButton(onDelete) {
+  const button = document.createElement("button");
+  button.className = "item-delete";
+  button.textContent = "✕";
+  button.title = "删除";
+  button.onclick = async (event) => {
+    event.stopPropagation();
+    try {
+      await onDelete();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  };
+  return button;
 }
 
 async function selectConversation(id) {

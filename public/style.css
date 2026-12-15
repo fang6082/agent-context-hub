@@ -231,6 +231,26 @@ li.item .sub {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+li.item { position: relative; }
+.item-delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity 0.12s, color 0.12s, background 0.12s;
+}
+li.item:hover .item-delete { opacity: 1; }
+.item-delete:hover { color: var(--danger); background: var(--danger-dim-bg); filter: none; }
 
 /* ---------- Forms ---------- */
 form {
