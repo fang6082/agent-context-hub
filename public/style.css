@@ -496,6 +496,38 @@ dialog h3 { font-size: 14px; font-family: var(--sans); letter-spacing: 0; color:
 .toast.error { border-left-color: var(--danger); }
 .toast.ok { border-left-color: var(--ok); }
 
+/* Directory picker */
+.path-picker { display: flex; gap: 6px; }
+.path-picker input { flex: 1; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+#browse-dialog { max-width: 480px; }
+.browse-bar { display: flex; gap: 6px; margin-bottom: 10px; }
+.browse-bar input {
+  flex: 1;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+#browse-list {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  background: var(--input-bg);
+}
+#browse-list li {
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#browse-list li:hover { background: var(--accent-dim); }
+#browse-list .dir-icon { color: var(--accent); font-family: var(--mono); }
+#browse-list .browse-empty { color: var(--muted); cursor: default; justify-content: center; }
+#browse-list .browse-empty:hover { background: transparent; }
+
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }

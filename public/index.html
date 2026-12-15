@@ -21,9 +21,12 @@
       </header>
       <ul id="workspace-list"></ul>
       <form id="workspace-form">
-        <input id="workspace-name" placeholder="名称" required autocomplete="off">
-        <input id="workspace-path" placeholder="/absolute/path" required autocomplete="off" spellcheck="false">
-        <button type="submit">+ 添加工作区</button>
+        <input id="workspace-name" placeholder="名称（选择目录后自动填充）" required autocomplete="off">
+        <div class="path-picker">
+          <input id="workspace-path" placeholder="点击下方按钮选择目录" required readonly>
+          <button type="button" id="browse-button" class="ghost">选择目录…</button>
+        </div>
+        <button type="submit" id="workspace-submit" disabled>+ 添加工作区</button>
       </form>
     </aside>
 
@@ -114,6 +117,20 @@
   <dialog id="palette-dialog">
     <input id="palette-input" placeholder="输入以筛选工作区或会话…" autocomplete="off">
     <ul id="palette-list"></ul>
+  </dialog>
+
+  <dialog id="browse-dialog">
+    <h3>选择工作区目录</h3>
+    <div class="browse-bar">
+      <button id="browse-up" class="ghost" title="上级目录">⬆</button>
+      <button id="browse-home" class="ghost" title="主目录">⌂</button>
+      <input id="browse-path" spellcheck="false">
+    </div>
+    <ul id="browse-list"></ul>
+    <div class="dialog-actions">
+      <button id="browse-cancel" class="ghost">取消</button>
+      <button id="browse-select">选择此文件夹</button>
+    </div>
   </dialog>
 
   <div id="toasts"></div>

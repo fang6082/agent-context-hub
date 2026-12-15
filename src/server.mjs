@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
-import { readFile, stat } from "node:fs/promises";
-import { realpath } from "node:fs/promises";
-import { extname, join, normalize, resolve } from "node:path";
+import { readFile, stat, readdir, realpath } from "node:fs/promises";
+import { homedir } from "node:os";
+import { extname, join, normalize, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "./db.mjs";
 import { AgentManager, conversationContextPackage } from "./acp-client.mjs";
@@ -168,6 +168,34 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
   }
 
   const routes = [
+    ["GET", /^\/api\/fs\/browse$/, async (req) => {
+      const url = new URL(req.url, "http://localhost");
+      const home = homedir();
+      let target = url.searchParams.get("path") || home;
+      try {
+        target = await realpath(target);
+        const info = await stat(target);
+        if (!info.isDirectory()) throw new Error("not-directory");
+      } catch {
+        throw httpError(400, "目录不存在或不可访问");
+      }
+      const entries = await readdir(target, { withFileTypes: true });
+      const directories = entries
+        .filter((entry) => {
+          if (!entry.isDirectory()) return false;
+          if (entry.name.startsWith(".")) return false;
+          return true;
+        })
+        .map((entry) => ({ name: entry.name, path: join(target, entry.name) }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .slice(0, 200);
+      return json200({
+        path: target,
+        parent: dirname(target),
+        home,
+        directories,
+      });
+    }],
     ["GET", /^\/api\/workspaces$/, async () => json200(db.listWorkspaces())],
     ["POST", /^\/api\/workspaces$/, async (req, _res, body) => {
       if (!body?.path || !body?.name) throw httpError(400, "需要 name 和 path");

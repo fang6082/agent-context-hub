@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHubServer } from "../src/server.mjs";
@@ -57,6 +58,24 @@ async function waitFor(predicate, timeoutMs = 3000) {
   }
   throw new Error("waitFor timed out");
 }
+
+test("fs browse API lists directories and rejects invalid paths", async () => {
+  await withHub(async (base) => {
+    const home = await get(base, "/api/fs/browse");
+    assert.equal(home.status, 200);
+    assert.ok(Array.isArray(home.body.directories));
+    assert.ok(home.body.path.length > 0);
+    assert.ok(home.body.directories.every((dir) => !dir.name.startsWith(".")));
+
+    const dir = await realpath(mkdtempSync(join(tmpdir(), "hub-browse-")));
+    const sub = await get(base, `/api/fs/browse?path=${encodeURIComponent(dir)}`);
+    assert.equal(sub.status, 200);
+    assert.equal(sub.body.path, dir);
+
+    const missing = await get(base, "/api/fs/browse?path=/definitely/missing/path");
+    assert.equal(missing.status, 400);
+  });
+});
 
 test("workspace, conversation, context, and turn flow over HTTP", async () => {
   await withHub(async (base, calls, hub) => {

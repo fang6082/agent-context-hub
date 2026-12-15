@@ -393,6 +393,71 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+/* ---------- Workspace directory picker ---------- */
+let nameTouched = false;
+
+async function browseDirectories(path) {
+  const query = path ? `?path=${encodeURIComponent(path)}` : "";
+  return api(`/api/fs/browse${query}`);
+}
+
+function renderBrowseList(data) {
+  $("browse-path").value = data.path;
+  $("browse-up").dataset.path = data.parent;
+  const list = $("browse-list");
+  list.innerHTML = "";
+  if (data.directories.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "browse-empty";
+    empty.textContent = "（没有子目录）";
+    list.append(empty);
+    return;
+  }
+  for (const dir of data.directories) {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="dir-icon">▸</span>${escapeHtml(dir.name)}`;
+    li.onclick = () => navigateBrowse(dir.path);
+    list.append(li);
+  }
+}
+
+async function navigateBrowse(path) {
+  try {
+    renderBrowseList(await browseDirectories(path));
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+$("browse-button").onclick = async () => {
+  $("browse-dialog").showModal();
+  await navigateBrowse($("workspace-path").value || null);
+};
+
+$("browse-up").onclick = () => navigateBrowse($("browse-up").dataset.path);
+$("browse-home").onclick = async () => navigateBrowse((await browseDirectories()).home);
+$("browse-path").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    navigateBrowse($("browse-path").value);
+  }
+});
+$("browse-cancel").onclick = () => $("browse-dialog").close();
+
+$("browse-select").onclick = () => {
+  const path = $("browse-path").value;
+  $("workspace-path").value = path;
+  if (!nameTouched) {
+    $("workspace-name").value = path.split("/").filter(Boolean).at(-1) ?? path;
+  }
+  $("workspace-submit").disabled = false;
+  $("browse-dialog").close();
+};
+
+$("workspace-name").addEventListener("input", () => {
+  nameTouched = $("workspace-name").value.trim().length > 0;
+});
+
 /* ---------- Forms & actions ---------- */
 $("workspace-form").onsubmit = async (event) => {
   event.preventDefault();
@@ -402,8 +467,10 @@ $("workspace-form").onsubmit = async (event) => {
       body: { name: $("workspace-name").value.trim(), path: $("workspace-path").value.trim() },
     });
     event.target.reset();
+    nameTouched = false;
+    $("workspace-submit").disabled = true;
     await loadWorkspaces();
-    toast("工作区已添加", "ok");
+    toast("工作区已添加（路径已锁定，不可修改）", "ok");
   } catch (error) {
     toast(error.message, "error");
   }
