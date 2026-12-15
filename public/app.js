@@ -5,8 +5,12 @@ const state = {
   conversation: null,
   eventSource: null,
   turnActive: false,
+  workspaces: [],
+  paletteIndex: 0,
+  paletteItems: [],
 };
 
+/* ---------- API ---------- */
 async function api(path, options = {}) {
   const response = await fetch(path, {
     headers: { "content-type": "application/json" },
@@ -21,18 +25,51 @@ async function api(path, options = {}) {
   return response.json();
 }
 
-function agentLabel(agent) {
-  return { dsh: "DSH", kimi: "Kimi Code CLI" }[agent] ?? agent;
+/* ---------- UI helpers ---------- */
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
 }
 
+function agentLabel(agent) {
+  return { dsh: "DSH", kimi: "KIMI" }[agent] ?? agent.toUpperCase();
+}
+
+function toast(text, kind = "info", duration = 4000) {
+  const el = document.createElement("div");
+  el.className = `toast ${kind}`;
+  el.textContent = text;
+  $("toasts").append(el);
+  setTimeout(() => el.remove(), duration);
+}
+
+function confirmDialog(text) {
+  return new Promise((resolve) => {
+    const dialog = $("confirm-dialog");
+    $("confirm-text").textContent = text;
+    $("confirm-ok").onclick = () => { dialog.close(); resolve(true); };
+    $("confirm-cancel").onclick = () => { dialog.close(); resolve(false); };
+    dialog.onclose = () => resolve(false);
+    dialog.showModal();
+  });
+}
+
+function setSseStatus(online) {
+  const el = $("sse-status");
+  el.className = online ? "status-online" : "status-offline";
+  el.textContent = online ? " 已连接" : " 未连接";
+}
+
+/* ---------- Workspaces ---------- */
 async function loadWorkspaces() {
-  const workspaces = await api("/api/workspaces");
+  state.workspaces = await api("/api/workspaces");
   const list = $("workspace-list");
   list.innerHTML = "";
-  for (const workspace of workspaces) {
+  for (const workspace of state.workspaces) {
     const li = document.createElement("li");
     li.className = "item" + (state.workspace?.id === workspace.id ? " active" : "");
-    li.innerHTML = `<div>${escapeHtml(workspace.name)}</div><div class="sub">${escapeHtml(workspace.path)}</div>`;
+    li.innerHTML = `<div class="name">${escapeHtml(workspace.name)}</div><div class="sub">${escapeHtml(workspace.path)}</div>`;
     li.onclick = () => selectWorkspace(workspace);
     list.append(li);
   }
@@ -43,11 +80,11 @@ async function selectWorkspace(workspace) {
   state.conversation = null;
   closeStream();
   renderChat(null);
-  await loadWorkspaces();
-  await loadConversations();
-  await loadContextPanel();
+  $("status-agent").textContent = "";
+  await Promise.all([loadWorkspaces(), loadConversations(), loadContextPanel()]);
 }
 
+/* ---------- Conversations ---------- */
 async function loadConversations() {
   const list = $("conversation-list");
   list.innerHTML = "";
@@ -58,7 +95,7 @@ async function loadConversations() {
   for (const conversation of conversations) {
     const li = document.createElement("li");
     li.className = "item" + (state.conversation?.id === conversation.id ? " active" : "");
-    li.innerHTML = `<div>${escapeHtml(conversation.title)}</div><div class="sub">${agentLabel(conversation.agent)} · ${conversation.status}</div>`;
+    li.innerHTML = `<div class="name">${escapeHtml(conversation.title)}</div><div class="sub">${agentLabel(conversation.agent)} · ${conversation.status.toUpperCase()}</div>`;
     li.onclick = () => selectConversation(conversation.id);
     list.append(li);
   }
@@ -67,11 +104,13 @@ async function loadConversations() {
 async function selectConversation(id) {
   const data = await api(`/api/conversations/${id}`);
   state.conversation = data.conversation;
+  $("status-agent").textContent = `${agentLabel(data.conversation.agent)} · ${data.conversation.id.slice(0, 8)}`;
   renderChat(data);
   await loadConversations();
   openStream(id);
 }
 
+/* ---------- Chat rendering ---------- */
 function renderChat(data) {
   const has = Boolean(data);
   $("chat-header").hidden = !has;
@@ -86,40 +125,63 @@ function renderChat(data) {
 
   const box = $("messages");
   box.innerHTML = "";
-  for (const message of data.messages) {
-    box.append(renderMessage(message));
-  }
-  box.scrollTop = box.scrollHeight;
+  for (const message of data.messages) box.append(renderMessage(message));
+  scrollBottom();
 }
 
 function renderMessage(message) {
   const div = document.createElement("div");
-  div.className = `message ${message.role}${message.status === "error" ? " error" : ""}`;
+  div.className = `message ${message.role}${message.status === "error" ? " error" : ""}${message.status === "streaming" ? " streaming" : ""}`;
   div.dataset.id = message.id;
-  div.textContent = message.content || (message.status === "streaming" ? "…" : "");
-  if (message.status && message.status !== "done") {
+  const content = document.createElement("span");
+  content.textContent = message.content || "";
+  div.append(content);
+  if (message.status && message.status !== "done" && message.status !== "streaming") {
     const status = document.createElement("span");
     status.className = "status";
-    status.textContent = { streaming: "正在生成…", cancelled: "已停止", error: "出错" }[message.status] ?? message.status;
+    status.textContent = { cancelled: "■ 已停止", error: "✕ 出错" }[message.status] ?? message.status;
     div.append(status);
   }
   return div;
 }
 
+function scrollBottom() {
+  const box = $("messages");
+  box.scrollTop = box.scrollHeight;
+}
+
+function setTurnUi() {
+  $("send-button").disabled = state.turnActive;
+  $("cancel-button").hidden = !state.turnActive;
+}
+
+function appendChip(text, warn = false) {
+  const chip = document.createElement("div");
+  chip.className = "event-chip" + (warn ? " warn" : "");
+  chip.textContent = text;
+  $("messages").append(chip);
+  scrollBottom();
+}
+
+/* ---------- SSE stream ---------- */
 function openStream(conversationId) {
   closeStream();
   const source = new EventSource(`/api/conversations/${conversationId}/stream`);
   state.eventSource = source;
+  source.onopen = () => setSseStatus(true);
+  source.onerror = () => setSseStatus(false);
 
   source.addEventListener("turn_start", (event) => {
     const data = JSON.parse(event.data);
     state.turnActive = true;
     setTurnUi();
-    if (data.userMessage) {
-      $("messages").append(renderMessage(data.userMessage));
-    }
-    const assistant = renderMessage({ id: data.assistantId, role: data.archive ? "summary" : "assistant", content: "", status: "streaming" });
-    $("messages").append(assistant);
+    if (data.userMessage) $("messages").append(renderMessage(data.userMessage));
+    $("messages").append(renderMessage({
+      id: data.assistantId,
+      role: data.archive ? "summary" : "assistant",
+      content: "",
+      status: "streaming",
+    }));
     scrollBottom();
   });
 
@@ -128,16 +190,12 @@ function openStream(conversationId) {
     if (update.sessionUpdate === "agent_message_chunk" && update.content?.type === "text") {
       const last = $("messages").lastElementChild;
       if (last?.classList.contains("message")) {
-        last.firstChild.textContent += update.content.text;
+        last.querySelector("span").textContent += update.content.text;
         scrollBottom();
       }
       return;
     }
-    const chip = document.createElement("div");
-    chip.className = "event-chip";
-    chip.textContent = describeUpdate(update);
-    $("messages").append(chip);
-    scrollBottom();
+    appendChip(describeUpdate(update));
   });
 
   source.addEventListener("turn_end", async () => {
@@ -151,7 +209,7 @@ function openStream(conversationId) {
     state.turnActive = false;
     setTurnUi();
     const data = JSON.parse(event.data);
-    showError(data.message);
+    toast(data.message, "error", 7000);
     await refreshMessages();
   });
 
@@ -161,7 +219,7 @@ function openStream(conversationId) {
 
   source.addEventListener("agent_exit", (event) => {
     const data = JSON.parse(event.data);
-    showError(`Agent 进程已退出（code: ${data.code ?? "?"}）。下次发送时会自动重启。`);
+    toast(`Agent 进程已退出（code: ${data.code ?? "?"}），下次发送时自动重启`, "error", 6000);
   });
 }
 
@@ -170,14 +228,15 @@ function closeStream() {
   state.eventSource = null;
   state.turnActive = false;
   setTurnUi();
+  setSseStatus(false);
 }
 
 function describeUpdate(update) {
   const kind = update.sessionUpdate;
-  if (kind === "tool_call") return `工具调用：${update.title ?? update.toolCallId ?? ""}`;
-  if (kind === "tool_call_update") return `工具更新：${update.status ?? ""}`;
-  if (kind === "plan") return "计划更新";
-  return kind ?? "更新";
+  if (kind === "tool_call") return `⚙ ${update.title ?? update.toolCallId ?? "tool"}`;
+  if (kind === "tool_call_update") return `⚙ ${update.status ?? "update"}`;
+  if (kind === "plan") return "▤ 计划更新";
+  return kind ?? "update";
 }
 
 async function refreshMessages() {
@@ -187,55 +246,38 @@ async function refreshMessages() {
   renderChat(data);
 }
 
-function setTurnUi() {
-  $("send-button").disabled = state.turnActive;
-  $("cancel-button").hidden = !state.turnActive;
-}
-
-function scrollBottom() {
-  const box = $("messages");
-  box.scrollTop = box.scrollHeight;
-}
-
-function showError(text) {
-  const chip = document.createElement("div");
-  chip.className = "event-chip";
-  chip.textContent = `⚠️ ${text}`;
-  $("messages").append(chip);
-  scrollBottom();
-}
-
+/* ---------- Permission dialog ---------- */
 function showPermissionDialog(conversationId, request) {
   const dialog = $("permission-dialog");
   $("permission-title").textContent = request.toolCall?.title ?? "Agent 请求权限";
   $("permission-detail").textContent = JSON.stringify(request.toolCall?.rawInput ?? request.toolCall, null, 2);
-  const optionsBox = $("permission-options");
-  optionsBox.innerHTML = "";
+  const box = $("permission-options");
+  box.innerHTML = "";
   const decide = async (decision) => {
     dialog.close();
     await api(`/api/conversations/${conversationId}/permissions`, {
       method: "POST",
       body: { requestId: request.requestId, decision },
-    });
+    }).catch((error) => toast(error.message, "error"));
   };
   for (const option of request.options ?? []) {
     const button = document.createElement("button");
     button.textContent = option.name ?? option.optionId;
     button.onclick = () => decide(option.optionId);
-    optionsBox.append(button);
+    box.append(button);
   }
   const cancel = document.createElement("button");
   cancel.className = "cancel";
   cancel.textContent = "拒绝";
   cancel.onclick = () => decide("cancelled");
-  optionsBox.append(cancel);
+  box.append(cancel);
   dialog.showModal();
 }
 
+/* ---------- Context panel ---------- */
 async function loadContextPanel() {
-  const panel = $("context-panel");
   if (!state.workspace) {
-    panel.hidden = true;
+    $("context-panel").hidden = true;
     return;
   }
   const items = await api(`/api/workspaces/${state.workspace.id}/context`);
@@ -244,9 +286,9 @@ async function loadContextPanel() {
   const kindLabel = { workspace_summary: "简介", constraint: "约束", decision: "决定", task_summary: "摘要" };
   for (const item of items) {
     const li = document.createElement("li");
-    li.innerHTML = `<span class="kind">[${kindLabel[item.kind] ?? item.kind}]</span>${item.pinned ? '<span class="pinned">📌</span>' : ""} ${escapeHtml(item.content.slice(0, 120))}`;
+    li.innerHTML = `<span class="kind">[${kindLabel[item.kind] ?? item.kind}]</span>${item.pinned ? '<span class="pinned">★</span>' : ""}${escapeHtml(item.content.slice(0, 140))}`;
     const del = document.createElement("button");
-    del.textContent = "删除";
+    del.textContent = "✕";
     del.onclick = async (event) => {
       event.stopPropagation();
       await api(`/api/context/${item.id}`, { method: "DELETE" });
@@ -257,12 +299,72 @@ async function loadContextPanel() {
   }
 }
 
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
+/* ---------- Command palette (⌘K) ---------- */
+function openPalette() {
+  const dialog = $("palette-dialog");
+  $("palette-input").value = "";
+  renderPalette("");
+  dialog.showModal();
+  $("palette-input").focus();
 }
 
+function renderPalette(filter) {
+  const list = $("palette-list");
+  list.innerHTML = "";
+  const items = [];
+  for (const workspace of state.workspaces) {
+    if (match(workspace.name + workspace.path, filter)) {
+      items.push({ type: "workspace", label: workspace.name, sub: workspace.path, run: () => selectWorkspace(workspace) });
+    }
+  }
+  if (state.workspace) {
+    for (const li of $("conversation-list").children) {
+      const name = li.querySelector(".name")?.textContent ?? "";
+      if (match(name, filter)) {
+        items.push({ type: "conversation", label: name, sub: "会话", run: () => li.click() });
+      }
+    }
+  }
+  state.paletteItems = items.slice(0, 12);
+  state.paletteIndex = 0;
+  state.paletteItems.forEach((item, index) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<div>${escapeHtml(item.label)}</div><div class="p-sub">${item.type === "workspace" ? "工作区" : "会话"} · ${escapeHtml(item.sub)}</div>`;
+    if (index === 0) li.classList.add("selected");
+    li.onclick = () => {
+      $("palette-dialog").close();
+      item.run();
+    };
+    list.append(li);
+  });
+}
+
+function match(text, filter) {
+  return text.toLowerCase().includes(filter.toLowerCase());
+}
+
+$("palette-input").addEventListener("input", (event) => renderPalette(event.target.value));
+$("palette-input").addEventListener("keydown", (event) => {
+  const items = state.paletteItems;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    state.paletteIndex = (state.paletteIndex + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    [...$("palette-list").children].forEach((li, i) => li.classList.toggle("selected", i === state.paletteIndex));
+  }
+  if (event.key === "Enter" && items[state.paletteIndex]) {
+    $("palette-dialog").close();
+    items[state.paletteIndex].run();
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    openPalette();
+  }
+});
+
+/* ---------- Forms & actions ---------- */
 $("workspace-form").onsubmit = async (event) => {
   event.preventDefault();
   try {
@@ -272,8 +374,9 @@ $("workspace-form").onsubmit = async (event) => {
     });
     event.target.reset();
     await loadWorkspaces();
+    toast("工作区已添加", "ok");
   } catch (error) {
-    alert(error.message);
+    toast(error.message, "error");
   }
 };
 
@@ -282,16 +385,13 @@ $("conversation-form").onsubmit = async (event) => {
   try {
     const conversation = await api(`/api/workspaces/${state.workspace.id}/conversations`, {
       method: "POST",
-      body: {
-        title: $("conversation-title").value.trim(),
-        agent: $("conversation-agent").value,
-      },
+      body: { title: $("conversation-title").value.trim(), agent: $("conversation-agent").value },
     });
     event.target.reset();
     await loadConversations();
     await selectConversation(conversation.id);
   } catch (error) {
-    alert(error.message);
+    toast(error.message, "error");
   }
 };
 
@@ -301,16 +401,20 @@ $("message-form").onsubmit = async (event) => {
   const text = input.value.trim();
   if (!text || state.turnActive) return;
   input.value = "";
+  autoResize(input);
   try {
-    await api(`/api/conversations/${state.conversation.id}/messages`, {
-      method: "POST",
-      body: { text },
-    });
+    await api(`/api/conversations/${state.conversation.id}/messages`, { method: "POST", body: { text } });
   } catch (error) {
-    showError(error.message);
+    toast(error.message, "error");
   }
 };
 
+function autoResize(textarea) {
+  textarea.style.height = "auto";
+  textarea.style.height = Math.min(textarea.scrollHeight, 160) + "px";
+}
+
+$("message-input").addEventListener("input", (event) => autoResize(event.target));
 $("message-input").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
@@ -319,7 +423,7 @@ $("message-input").addEventListener("keydown", (event) => {
 });
 
 $("cancel-button").onclick = async () => {
-  await api(`/api/conversations/${state.conversation.id}/cancel`, { method: "POST" });
+  await api(`/api/conversations/${state.conversation.id}/cancel`, { method: "POST" }).catch(() => {});
 };
 
 $("agent-switch").onchange = async (event) => {
@@ -331,19 +435,21 @@ $("agent-switch").onchange = async (event) => {
     });
     state.conversation = conversation;
     $("chat-agent").textContent = agentLabel(agent);
-    showError(`已切换为 ${agentLabel(agent)}，下次发送时将携带工作区上下文。`);
+    $("status-agent").textContent = `${agentLabel(agent)} · ${conversation.id.slice(0, 8)}`;
+    toast(`已切换为 ${agentLabel(agent)}，下次发送自动携带工作区上下文`, "ok");
   } catch (error) {
     event.target.value = state.conversation.agent;
-    alert(error.message);
+    toast(error.message, "error");
   }
 };
 
 $("archive-button").onclick = async () => {
-  if (!confirm("让当前 Agent 生成本次任务摘要，并归档到工作区上下文？")) return;
+  if (!(await confirmDialog("让当前 Agent 生成本次任务摘要，并归档到工作区上下文？"))) return;
   try {
     await api(`/api/conversations/${state.conversation.id}/archive`, { method: "POST" });
+    toast("归档任务已开始", "ok");
   } catch (error) {
-    alert(error.message);
+    toast(error.message, "error");
   }
 };
 
@@ -366,7 +472,7 @@ $("context-form").onsubmit = async (event) => {
     $("context-pinned").checked = false;
     await loadContextPanel();
   } catch (error) {
-    alert(error.message);
+    toast(error.message, "error");
   }
 };
 
