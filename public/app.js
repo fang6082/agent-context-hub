@@ -98,7 +98,7 @@ async function loadWorkspaces() {
   for (const workspace of state.workspaces) {
     const li = document.createElement("li");
     li.className = "item" + (state.workspace?.id === workspace.id ? " active" : "");
-    li.innerHTML = `<div class="name">${escapeHtml(workspace.name)}</div><div class="sub">${escapeHtml(workspace.path)}</div>`;
+    li.innerHTML = `<span class="item-icon">⬡</span><span class="item-body"><span class="name">${escapeHtml(workspace.name)}</span><span class="sub">${escapeHtml(workspace.path)}</span></span>`;
     li.onclick = () => selectWorkspace(workspace);
     li.append(deleteButton(async () => {
       if (!(await confirmDialog(`删除工作区「${workspace.name}」？其中的所有会话和上下文也会一并删除。`))) return;
@@ -131,14 +131,14 @@ async function selectWorkspace(workspace) {
 async function loadConversations() {
   const list = $("conversation-list");
   list.innerHTML = "";
-  $("conversation-form").hidden = !state.workspace;
+  $("conversation-add").hidden = !state.workspace;
   $("context-toggle").hidden = !state.workspace;
   if (!state.workspace) return;
   const conversations = await api(`/api/workspaces/${state.workspace.id}/conversations`);
   for (const conversation of conversations) {
     const li = document.createElement("li");
     li.className = "item" + (state.conversation?.id === conversation.id ? " active" : "");
-    li.innerHTML = `<div class="name">${escapeHtml(conversation.title)}</div><div class="sub">${agentLabel(conversation.agent)} · ${conversation.status.toUpperCase()}</div>`;
+    li.innerHTML = `<span class="item-icon">◈</span><span class="item-body"><span class="name">${escapeHtml(conversation.title)}</span><span class="sub">${agentLabel(conversation.agent)} · ${conversation.status.toUpperCase()}</span></span>`;
     li.onclick = () => selectConversation(conversation.id);
     li.append(deleteButton(async () => {
       if (!(await confirmDialog(`删除会话「${conversation.title}」？消息记录将一并删除。`))) return;
@@ -196,7 +196,7 @@ function renderChat(data) {
   const has = Boolean(data);
   $("chat-header").hidden = !has;
   $("messages").hidden = !has;
-  $("message-form").hidden = !has;
+  $("composer-wrap").hidden = !has;
   $("empty-state").hidden = has;
   if (!has) return;
 
@@ -541,7 +541,7 @@ async function navigateBrowse(path) {
 
 $("browse-button").onclick = async () => {
   $("browse-dialog").showModal();
-  await navigateBrowse($("workspace-path").value || null);
+  await navigateBrowse($("ws-path").value || null);
 };
 
 $("browse-up").onclick = () => navigateBrowse($("browse-up").dataset.path);
@@ -556,29 +556,35 @@ $("browse-cancel").onclick = () => $("browse-dialog").close();
 
 $("browse-select").onclick = () => {
   const path = $("browse-path").value;
-  $("workspace-path").value = path;
+  $("ws-path").value = path;
   if (!nameTouched) {
-    $("workspace-name").value = path.split("/").filter(Boolean).at(-1) ?? path;
+    $("ws-name").value = path.split("/").filter(Boolean).at(-1) ?? path;
   }
-  $("workspace-submit").disabled = false;
+  $("ws-create").disabled = false;
   $("browse-dialog").close();
 };
 
-$("workspace-name").addEventListener("input", () => {
-  nameTouched = $("workspace-name").value.trim().length > 0;
+$("ws-name").addEventListener("input", () => {
+  nameTouched = $("ws-name").value.trim().length > 0;
 });
 
-/* ---------- Forms & actions ---------- */
-$("workspace-form").onsubmit = async (event) => {
-  event.preventDefault();
+/* ---------- Workspace / conversation dialogs ---------- */
+$("workspace-add").onclick = () => {
+  $("ws-name").value = "";
+  $("ws-path").value = "";
+  $("ws-create").disabled = true;
+  nameTouched = false;
+  $("workspace-dialog").showModal();
+};
+$("ws-cancel").onclick = () => $("workspace-dialog").close();
+
+$("ws-create").onclick = async () => {
   try {
     await api("/api/workspaces", {
       method: "POST",
-      body: { name: $("workspace-name").value.trim(), path: $("workspace-path").value.trim() },
+      body: { name: $("ws-name").value.trim(), path: $("ws-path").value.trim() },
     });
-    event.target.reset();
-    nameTouched = false;
-    $("workspace-submit").disabled = true;
+    $("workspace-dialog").close();
     await loadWorkspaces();
     toast("工作区已添加（路径已锁定，不可修改）", "ok");
   } catch (error) {
@@ -586,20 +592,48 @@ $("workspace-form").onsubmit = async (event) => {
   }
 };
 
-$("conversation-form").onsubmit = async (event) => {
-  event.preventDefault();
+let dialogAgent = "dsh";
+for (const card of document.querySelectorAll(".agent-card")) {
+  card.onclick = () => {
+    dialogAgent = card.dataset.agent;
+    for (const other of document.querySelectorAll(".agent-card")) {
+      other.classList.toggle("selected", other === card);
+    }
+  };
+}
+document.querySelector('.agent-card[data-agent="dsh"]').classList.add("selected");
+
+$("conversation-add").onclick = () => {
+  $("conv-title").value = "";
+  $("conversation-dialog").showModal();
+  setTimeout(() => $("conv-title").focus(), 50);
+};
+$("conv-cancel").onclick = () => $("conversation-dialog").close();
+
+$("conv-create").onclick = async () => {
+  const title = $("conv-title").value.trim();
+  if (!title) {
+    toast("请填写任务标题", "error");
+    return;
+  }
   try {
     const conversation = await api(`/api/workspaces/${state.workspace.id}/conversations`, {
       method: "POST",
-      body: { title: $("conversation-title").value.trim(), agent: $("conversation-agent").value },
+      body: { title, agent: dialogAgent },
     });
-    event.target.reset();
+    $("conversation-dialog").close();
     await loadConversations();
     await selectConversation(conversation.id);
   } catch (error) {
     toast(error.message, "error");
   }
 };
+$("conv-title").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    $("conv-create").click();
+  }
+});
 
 $("message-form").onsubmit = async (event) => {
   event.preventDefault();

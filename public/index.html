@@ -7,7 +7,6 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>⬡</text></svg>">
   <link rel="stylesheet" href="style.css">
   <script>
-    // 在 CSS 生效前应用记忆的主题，避免闪烁
     document.documentElement.dataset.theme =
       localStorage.getItem("hub-theme") || "system";
   </script>
@@ -17,35 +16,23 @@
     <aside id="workspaces">
       <header>
         <span class="logo">⬡</span>
-        <h1>WORKSPACES</h1>
+        <h1>Workspaces</h1>
+        <button id="workspace-add" class="icon-btn" title="添加工作区">＋</button>
       </header>
       <ul id="workspace-list"></ul>
-      <form id="workspace-form">
-        <input id="workspace-name" placeholder="名称（选择目录后自动填充）" required autocomplete="off">
-        <div class="path-picker">
-          <input id="workspace-path" placeholder="点击下方按钮选择目录" required readonly>
-          <button type="button" id="browse-button" class="ghost">选择目录…</button>
-        </div>
-        <button type="submit" id="workspace-submit" disabled>+ 添加工作区</button>
-      </form>
     </aside>
 
     <aside id="conversations">
       <header>
-        <h2>SESSIONS</h2>
-        <button id="context-toggle" class="ghost" title="工作区上下文" hidden>⌘ 上下文</button>
+        <h2>Sessions</h2>
+        <div class="header-actions">
+          <button id="context-toggle" class="ghost" title="工作区上下文" hidden>上下文</button>
+          <button id="conversation-add" class="icon-btn" title="新建会话" hidden>＋</button>
+        </div>
       </header>
       <ul id="conversation-list"></ul>
-      <form id="conversation-form" hidden>
-        <input id="conversation-title" placeholder="新任务标题" required autocomplete="off">
-        <select id="conversation-agent">
-          <option value="dsh">DSH</option>
-          <option value="kimi">Kimi Code CLI</option>
-        </select>
-        <button type="submit">+ 新建会话</button>
-      </form>
       <section id="context-panel" hidden>
-        <h3>WORKSPACE CONTEXT</h3>
+        <h3>Workspace Context</h3>
         <ul id="context-list"></ul>
         <form id="context-form">
           <select id="context-kind">
@@ -56,7 +43,7 @@
           </select>
           <textarea id="context-content" placeholder="内容" required rows="2"></textarea>
           <label class="pin"><input type="checkbox" id="context-pinned"> 置顶注入</label>
-          <button type="submit">+ 添加</button>
+          <button type="submit">＋ 添加</button>
         </form>
       </section>
     </aside>
@@ -71,25 +58,27 @@
             <option value="dsh">DSH</option>
             <option value="kimi">Kimi Code CLI</option>
           </select>
-          <button id="archive-button" class="ghost">⏏ 归档任务</button>
+          <button id="archive-button" class="ghost">归档任务</button>
         </div>
       </header>
       <div id="empty-state">
         <div class="empty-logo">⬡</div>
-        <p>选择或新建一个会话开始工作</p>
+        <p class="empty-title">选择或新建一个会话开始工作</p>
         <p class="hint">⌘K 快速切换 · Enter 发送 · Shift+Enter 换行</p>
       </div>
       <div id="messages" hidden></div>
-      <form id="message-form" hidden>
-        <textarea id="message-input" placeholder="输入消息…" rows="1"></textarea>
-        <button type="submit" id="send-button" title="发送">➤</button>
-        <button type="button" id="cancel-button" title="停止" hidden>■</button>
-      </form>
+      <div id="composer-wrap" hidden>
+        <form id="message-form">
+          <textarea id="message-input" placeholder="输入消息，Enter 发送，Shift+Enter 换行" rows="1"></textarea>
+          <button type="submit" id="send-button" title="发送" aria-label="发送">➤</button>
+          <button type="button" id="cancel-button" title="停止" aria-label="停止" hidden>■</button>
+        </form>
+      </div>
     </main>
   </div>
 
   <footer id="statusbar">
-    <span id="sse-status" class="status-offline">◌ 未连接</span>
+    <span id="sse-status" class="status-offline">未连接</span>
     <span id="status-agent"></span>
     <span class="spacer"></span>
     <div id="theme-switcher" role="group" aria-label="主题">
@@ -99,6 +88,50 @@
     </div>
     <span class="kbd-hint">⌘K 切换</span>
   </footer>
+
+  <dialog id="workspace-dialog">
+    <h3>添加工作区</h3>
+    <div class="field">
+      <label for="ws-name">名称</label>
+      <input id="ws-name" placeholder="选择目录后自动填充" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>目录</label>
+      <div class="path-picker">
+        <input id="ws-path" placeholder="尚未选择" readonly>
+        <button type="button" id="browse-button" class="ghost">选择…</button>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button id="ws-cancel" class="ghost">取消</button>
+      <button id="ws-create" disabled>添加</button>
+    </div>
+  </dialog>
+
+  <dialog id="conversation-dialog">
+    <h3>新建会话</h3>
+    <div class="field">
+      <label for="conv-title">任务标题</label>
+      <input id="conv-title" placeholder="这次要做什么？" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>执行 Agent</label>
+      <div class="agent-cards">
+        <button type="button" class="agent-card" data-agent="dsh">
+          <span class="agent-name">DSH</span>
+          <span class="agent-desc">DeepSeek Harness</span>
+        </button>
+        <button type="button" class="agent-card" data-agent="kimi">
+          <span class="agent-name">Kimi Code CLI</span>
+          <span class="agent-desc">Moonshot 编程智能体</span>
+        </button>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button id="conv-cancel" class="ghost">取消</button>
+      <button id="conv-create">创建</button>
+    </div>
+  </dialog>
 
   <dialog id="permission-dialog">
     <h3>⚠ 权限请求</h3>

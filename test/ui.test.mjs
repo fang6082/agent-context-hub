@@ -52,8 +52,10 @@ class FakeEventSource {
   close() {}
 }
 
-async function boot() {
-  const dom = new JSDOM(html, { url: "http://127.0.0.1:4317/", runScripts: "outside-only" });
+let bootCount = 0;
+
+async function boot(url = "http://127.0.0.1:4317/") {
+  const dom = new JSDOM(html, { url, runScripts: "outside-only" });
   const { window } = dom;
   globalThis.window = window;
   globalThis.document = window.document;
@@ -71,10 +73,23 @@ async function boot() {
   window.HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
-  await import("../public/app.js");
+  bootCount += 1;
+  await import(`../public/app.js?boot=${bootCount}`);
   await new Promise((resolve) => setTimeout(resolve, 50));
   return { window, fetchLog };
 }
+
+test("deep link ?conversation= opens the conversation directly", async () => {
+  const { window } = await boot("http://127.0.0.1:4317/?conversation=c1");
+  const { document } = window;
+  await new Promise((resolve) => setTimeout(resolve, 150));
+
+  assert.equal(document.getElementById("empty-state").hidden, true);
+  assert.equal(document.getElementById("messages").hidden, false);
+  assert.equal(document.getElementById("composer-wrap").hidden, false);
+  assert.equal(document.getElementById("chat-title").textContent, "测试会话");
+  assert.equal(document.querySelectorAll("#messages .message").length, 2);
+});
 
 test("clicking a conversation shows chat header, messages, and input form", async () => {
   const { window } = await boot();
@@ -83,7 +98,7 @@ test("clicking a conversation shows chat header, messages, and input form", asyn
   // 初始：空状态可见，聊天区隐藏
   assert.equal(document.getElementById("empty-state").hidden, false);
   assert.equal(document.getElementById("messages").hidden, true);
-  assert.equal(document.getElementById("message-form").hidden, true);
+  assert.equal(document.getElementById("composer-wrap").hidden, true);
 
   // 选择工作区，再点击会话
   document.querySelector("#workspace-list .item").click();
@@ -94,7 +109,7 @@ test("clicking a conversation shows chat header, messages, and input form", asyn
   assert.equal(document.getElementById("empty-state").hidden, true, "empty state must hide");
   assert.equal(document.getElementById("chat-header").hidden, false, "chat header must show");
   assert.equal(document.getElementById("messages").hidden, false, "messages must show");
-  assert.equal(document.getElementById("message-form").hidden, false, "input form must show");
+  assert.equal(document.getElementById("composer-wrap").hidden, false, "composer must show");
 
   const rendered = document.querySelectorAll("#messages .message");
   assert.equal(rendered.length, 2);
