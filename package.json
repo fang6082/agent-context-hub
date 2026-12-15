@@ -15,5 +15,8 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.15.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
   }
 }

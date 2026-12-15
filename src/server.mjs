@@ -397,7 +397,10 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
     if (!fullPath.startsWith(PUBLIC_DIR)) throw httpError(403, "禁止访问");
     try {
       const content = await readFile(fullPath);
-      res.writeHead(200, { "content-type": MIME[extname(fullPath)] ?? "application/octet-stream" });
+      res.writeHead(200, {
+        "content-type": MIME[extname(fullPath)] ?? "application/octet-stream",
+        "cache-control": "no-cache",
+      });
       res.end(content);
     } catch {
       throw httpError(404, "页面不存在");
