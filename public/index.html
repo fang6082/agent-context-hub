@@ -13,8 +13,7 @@
 </head>
 <body>
   <div id="app">
-    <aside id="workspaces">
-      <header>
+    <aside id="workspaces">      <header>
         <span class="logo">⬡</span>
         <h1>Workspaces</h1>
         <button id="workspace-add" class="icon-btn" title="添加工作区">＋</button>
@@ -81,7 +80,47 @@
     </main>
   </div>
 
+  <div id="memory-view" hidden>
+    <aside id="memory-side">
+      <header>
+        <h2>记忆库</h2>
+        <button id="memory-scan" class="ghost" title="立即扫描各 AI 的新对话">扫描</button>
+        <button id="memory-watch-toggle" class="ghost" title="常驻监听新对话">监听</button>
+      </header>
+      <div class="memory-toolbar">
+        <input id="memory-search" placeholder="搜索全部 AI 记忆…" autocomplete="off">
+        <div id="memory-apps">
+          <button data-app="" class="app-chip active">全部</button>
+          <button data-app="dsh" class="app-chip">DSH</button>
+          <button data-app="cursor" class="app-chip">Cursor</button>
+          <button data-app="claude" class="app-chip">Claude</button>
+          <button data-app="codex" class="app-chip">Codex</button>
+          <button data-app="kimi" class="app-chip">Kimi</button>
+        </div>
+        <div id="memory-stats"></div>
+      </div>
+      <ul id="memory-list"></ul>
+    </aside>
+    <main id="memory-detail">
+      <header id="memory-detail-head" hidden>
+        <h2 id="memory-detail-title"></h2>
+        <div id="memory-detail-meta"></div>
+      </header>
+      <div id="memory-messages">
+        <div class="memory-empty">
+          <div class="empty-logo">⬡</div>
+          <p class="empty-title">选择一段对话查看完整内容</p>
+          <p class="hint">左侧可搜索、按来源筛选；数据全部在本地</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
   <footer id="statusbar">
+    <div id="view-switcher" role="group" aria-label="视图">
+      <button data-view="workbench" class="active">工作台</button>
+      <button data-view="memory">记忆库</button>
+    </div>
     <span id="sse-status" class="status-offline">未连接</span>
     <span id="status-agent"></span>
     <span class="spacer"></span>

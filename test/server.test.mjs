@@ -144,6 +144,57 @@ test("workspace, conversation, context, and turn flow over HTTP", async () => {
   });
 });
 
+test("memory API lists, searches, and fetches collected conversations", async () => {
+  const { openMemoryStore } = await import("../src/collect/store.mjs");
+  const memoryStore = openMemoryStore(":memory:");
+  memoryStore.saveConversation({
+    app: "cursor",
+    sourceId: "abc",
+    title: "雪景图片生成",
+    project: "/tmp/x",
+    sourcePath: "/tmp/x/abc.jsonl",
+    startedAt: 1,
+    updatedAt: 100,
+    messages: [
+      { role: "user", content: "帮我生成一张雪景的图片", ts: 1 },
+      { role: "assistant", content: "好的，已生成冬夜雪景图", ts: 2 },
+    ],
+  });
+
+  const hub = createHubServer({
+    db: openDatabase(":memory:"),
+    agentManager: fakeManager([]),
+    memoryStore,
+  });
+  const port = await hub.listen(0);
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const stats = await get(base, "/api/memory/stats");
+    assert.equal(stats.body.conversations, 1);
+    assert.equal(stats.body.messages, 2);
+
+    const list = await get(base, "/api/memory/conversations");
+    assert.equal(list.body.length, 1);
+    assert.equal(list.body[0].title, "雪景图片生成");
+
+    const hits = await get(base, `/api/memory/conversations?q=${encodeURIComponent("雪景")}`);
+    assert.ok(hits.body.length >= 1);
+    assert.ok(hits.body.every((hit) => hit.id === "cursor:abc"));
+
+    const detail = await get(base, `/api/memory/conversations/${encodeURIComponent("cursor:abc")}`);
+    assert.equal(detail.body.messages.length, 2);
+    assert.equal(detail.body.messages[0].role, "user");
+
+    const missing = await get(base, `/api/memory/conversations/${encodeURIComponent("cursor:nope")}`);
+    assert.equal(missing.status, 404);
+
+    const watcher = await get(base, "/api/memory/watcher");
+    assert.equal(watcher.body.running, false);
+  } finally {
+    await hub.close();
+  }
+});
+
 test("attachments can be uploaded, referenced by path, downloaded, and sent with a message", async () => {
   await withHub(async (base, calls, hub) => {
     const dir = mkdtempSync(join(tmpdir(), "hub-attach-"));

@@ -59,9 +59,15 @@ export function adaptCodexLine(line) {
 export function adaptCursorLine(line) {
   const role = line.role === "user" ? "user" : line.role === "assistant" ? "assistant" : null;
   if (!role) return null;
-  const content = textOfBlocks(line.message?.content ?? line.content);
+  let content = textOfBlocks(line.message?.content ?? line.content);
   if (!content) return null;
-  // 时间戳形如 <timestamp>Tuesday, Jul 28, 2026...，不强行解析
+  // Cursor 用户消息包裹 <timestamp>…</timestamp> 与 <user_query>…</user_query>，剥掉便于阅读与搜索
+  content = content
+    .replace(/^\s*<timestamp>[\s\S]*?<\/timestamp>\s*/, "")
+    .replace(/^\s*<user_query>\s*/, "")
+    .replace(/\s*<\/user_query>\s*$/, "")
+    .trim();
+  if (!content) return null;
   return { role, content, ts: undefined };
 }
 

@@ -7,6 +7,9 @@ import { fileURLToPath } from "node:url";
 import { openDatabase } from "./db.mjs";
 import { AgentManager, conversationContextPackage } from "./acp-client.mjs";
 import { startModelSync, defaultDesktopHome, defaultDshHome } from "./sync-models.mjs";
+import { openMemoryStore } from "./collect/store.mjs";
+import { scanSources } from "./collect/scanner.mjs";
+import { startWatcher } from "./collect/watcher.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PUBLIC_DIR = join(ROOT, "public");
@@ -73,9 +76,17 @@ async function readBody(req) {
   }
 }
 
-export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentManager } = {}) {
+export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentManager, memoryStore } = {}) {
   const subscribers = new Map();
   const turns = new Map();
+
+  // 记忆库惰性加载：只有访问 /api/memory/* 时才打开（测试中可注入 :memory: 实例）
+  let memory = memoryStore ?? null;
+  const memoryOf = () => {
+    if (!memory) memory = openMemoryStore(process.env.MEMORY_DB);
+    return memory;
+  };
+  let memoryWatcher = null;
 
   const broadcast = (conversationId, type, payload) => {
     const set = subscribers.get(conversationId);
@@ -270,6 +281,34 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
   }
 
   const routes = [
+    ["GET", /^\/api\/memory\/stats$/, async () => json200(memoryOf().stats())],
+    ["GET", /^\/api\/memory\/conversations$/, async (req) => {
+      const url = new URL(req.url, "http://localhost");
+      const q = url.searchParams.get("q")?.trim();
+      const app = url.searchParams.get("app") || undefined;
+      const limit = Math.min(Number(url.searchParams.get("limit")) || 50, 200);
+      const store = memoryOf();
+      return json200(q ? store.search(q, { app, limit }) : store.recent({ app, limit }));
+    }],
+    ["GET", /^\/api\/memory\/conversations\/(?<id>.+)$/, async (_req, _res, _body, { id }) => {
+      const data = memoryOf().fetchConversation(decodeURIComponent(id));
+      if (!data) throw httpError(404, "会话不存在");
+      return json200(data);
+    }],
+    ["POST", /^\/api\/memory\/scan$/, async () => {
+      const report = await scanSources(memoryOf());
+      return json200(report);
+    }],
+    ["GET", /^\/api\/memory\/watcher$/, async () => json200({ running: memoryWatcher !== null })],
+    ["POST", /^\/api\/memory\/watcher$/, async (_req, _res, body) => {
+      if (body?.action === "start" && !memoryWatcher) {
+        memoryWatcher = startWatcher(memoryOf());
+      } else if (body?.action === "stop" && memoryWatcher) {
+        memoryWatcher.stop();
+        memoryWatcher = null;
+      }
+      return json200({ running: memoryWatcher !== null });
+    }],
     ["GET", /^\/api\/fs\/browse$/, async (req) => {
       const url = new URL(req.url, "http://localhost");
       const home = homedir();
@@ -602,6 +641,7 @@ export function createHubServer({ db = openDatabase(process.env.HUB_DB), agentMa
     manager,
     async close() {
       modelSync.stop();
+      memoryWatcher?.stop();
       await manager.disposeAll();
       server.close();
     },

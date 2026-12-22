@@ -964,11 +964,152 @@ $("context-form").onsubmit = async (event) => {
   }
 };
 
+/* ---------- Memory library view ---------- */
+const memoryState = { app: "", query: "", selected: null };
+
+function switchView(view) {
+  document.querySelectorAll("#view-switcher button").forEach((button) => {
+    button.classList.toggle("active", button.dataset.view === view);
+  });
+  $("app").hidden = view !== "workbench";
+  $("memory-view").hidden = view !== "memory";
+  if (view === "memory") loadMemoryView();
+}
+
+for (const button of document.querySelectorAll("#view-switcher button")) {
+  button.onclick = () => switchView(button.dataset.view);
+}
+
+function fmtTime(ts) {
+  return ts ? new Date(ts).toLocaleString("zh-CN", { hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+}
+
+async function loadMemoryStats() {
+  try {
+    const stats = await api("/api/memory/stats");
+    $("memory-stats").textContent = `${stats.conversations} 个会话 · ${stats.messages} 条消息`;
+  } catch {
+    $("memory-stats").textContent = "";
+  }
+}
+
+async function loadMemoryList() {
+  const params = new URLSearchParams();
+  if (memoryState.query) params.set("q", memoryState.query);
+  if (memoryState.app) params.set("app", memoryState.app);
+  const rows = await api(`/api/memory/conversations?${params}`);
+  const list = $("memory-list");
+  list.innerHTML = "";
+  if (!rows.length) {
+    const li = document.createElement("li");
+    li.className = "browse-empty memory-none";
+    li.textContent = memoryState.query ? "没有匹配的记忆" : "记忆库为空，点上方「扫描」采集";
+    list.append(li);
+    return;
+  }
+  for (const row of rows) {
+    const li = document.createElement("li");
+    li.className = "item memory-item" + (memoryState.selected === row.id ? " active" : "");
+    li.innerHTML = `<span class="item-body"><span class="name">${escapeHtml(row.title ?? "(无标题)")}</span>
+      <span class="sub">[${row.app}] ${row.message_count ?? ""}${row.message_count ? " 条 · " : ""}${fmtTime(row.updated_at ?? row.ts)}</span>
+      ${row.snippet ? `<span class="memory-snippet">${escapeHtml(row.snippet)}</span>` : ""}</span>`;
+    li.onclick = () => openMemoryConversation(row.id);
+    list.append(li);
+  }
+}
+
+async function openMemoryConversation(id) {
+  memoryState.selected = id;
+  const data = await api(`/api/memory/conversations/${encodeURIComponent(id)}`);
+  $("memory-detail-head").hidden = false;
+  $("memory-detail-title").textContent = data.conversation.title ?? "(无标题)";
+  $("memory-detail-meta").textContent =
+    `[${data.conversation.app}] ${data.conversation.project ?? ""} · ${data.messages.length} 条消息`;
+  const box = $("memory-messages");
+  box.innerHTML = "";
+  for (const message of data.messages) {
+    const div = document.createElement("div");
+    div.className = `memory-msg ${message.role}`;
+    const roleLabel = { user: "你", assistant: "AI", tool: "工具" }[message.role] ?? message.role;
+    div.innerHTML = `<div class="memory-msg-role">${roleLabel}<span class="memory-msg-time">${fmtTime(message.ts)}</span></div>`;
+    const body = document.createElement("div");
+    body.className = "markdown-body";
+    body.innerHTML = renderMarkdown(message.content);
+    div.append(body);
+    box.append(div);
+  }
+  box.scrollTop = 0;
+  await loadMemoryList();
+}
+
+let memorySearchTimer = null;
+$("memory-search").addEventListener("input", (event) => {
+  clearTimeout(memorySearchTimer);
+  memorySearchTimer = setTimeout(() => {
+    memoryState.query = event.target.value.trim();
+    loadMemoryList().catch(() => {});
+  }, 300);
+});
+
+for (const chip of document.querySelectorAll("#memory-apps .app-chip")) {
+  chip.onclick = () => {
+    document.querySelectorAll("#memory-apps .app-chip").forEach((c) => c.classList.remove("active"));
+    chip.classList.add("active");
+    memoryState.app = chip.dataset.app;
+    loadMemoryList().catch(() => {});
+  };
+}
+
+$("memory-scan").onclick = async () => {
+  const button = $("memory-scan");
+  button.disabled = true;
+  button.textContent = "扫描中…";
+  try {
+    const report = await api("/api/memory/scan", { method: "POST" });
+    const saved = Object.values(report).reduce((sum, r) => sum + (r.saved ?? 0), 0);
+    toast(`扫描完成，新入库 ${saved} 个会话`, "ok");
+    await Promise.all([loadMemoryList(), loadMemoryStats()]);
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "扫描";
+  }
+};
+
+async function refreshWatcherButton() {
+  try {
+    const { running } = await api("/api/memory/watcher");
+    const button = $("memory-watch-toggle");
+    button.textContent = running ? "监听中" : "监听";
+    button.classList.toggle("watch-on", running);
+  } catch { /* 忽略 */ }
+}
+
+$("memory-watch-toggle").onclick = async () => {
+  try {
+    const { running } = await api("/api/memory/watcher");
+    const next = await api("/api/memory/watcher", {
+      method: "POST",
+      body: { action: running ? "stop" : "start" },
+    });
+    toast(next.running ? "已开始常驻监听新对话" : "已停止监听", "ok");
+    await refreshWatcherButton();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+};
+
+async function loadMemoryView() {
+  await Promise.all([loadMemoryList(), loadMemoryStats(), refreshWatcherButton()]);
+}
+
 await loadWorkspaces();
 
-// 深链：?conversation=<id> 直接打开指定会话（也用于自动化验证）
+// 深链：?view=memory 打开记忆库；?conversation=<id> 直接打开指定会话
 {
   const params = new URLSearchParams(location.search);
+  if (params.get("view") === "memory") switchView("memory");
   const deepConversation = params.get("conversation");
   if (deepConversation) {
     try {
