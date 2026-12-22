@@ -10,8 +10,13 @@
   "scripts": {
     "start": "node src/server.mjs",
     "smoke": "node src/smoke.mjs",
+    "memory:scan": "node src/cli.mjs scan",
+    "memory:watch": "node src/cli.mjs watch",
+    "memory:search": "node src/cli.mjs search",
+    "memory:recent": "node src/cli.mjs recent",
+    "memory:mcp": "node src/mcp-server.mjs",
     "test": "node --test",
-    "check": "node --check src/smoke.mjs && node --check src/context.mjs && node --check src/db.mjs && node --check src/acp-client.mjs && node --check src/server.mjs && node --test"
+    "check": "node --check src/smoke.mjs && node --check src/context.mjs && node --check src/db.mjs && node --check src/acp-client.mjs && node --check src/server.mjs && node --check src/cli.mjs && node --check src/mcp-server.mjs && node --test"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.15.0"
