@@ -59,12 +59,35 @@ Kimi Desktop 与 Kimi Code CLI 是不同的接入对象。只有 GUI、且没有
 4. **能力显式协商**：恢复会话、历史列表、图片输入等功能不能假定所有 Agent 都支持。
 5. **默认本地、最小权限**：云端同步和自动语义检索不是 MVP 的前置条件。
 
-详见：
+## 跨 AI 记忆采集（新增）
 
-- [架构设计](docs/architecture.md)
-- [工作区上下文共享](docs/context-sharing.md)
-- [ACP 冒烟验证](docs/acp-verification.md)
-- [贡献指南](CONTRIBUTING.md)
+本地采集各家 AI 的历史对话到统一记忆库，支持全文搜索，并通过 MCP 暴露给所有 AI 工具：
+
+```bash
+npm run memory:scan            # 扫描采集（Claude Code / Codex / Cursor / DSH / Kimi Code）
+npm run memory:watch           # 常驻监听，边聊边同步
+npm run memory:search -- 关键词  # 跨所有 AI 搜索
+npm run memory:recent          # 最近会话
+node src/cli.mjs fetch <id>    # 查看完整对话
+npm run memory:mcp             # 启动 MCP server（供各 AI 工具接入）
+```
+
+MCP 接入示例（DSH / Claude Code / Cursor 等支持 MCP 的工具通用）：
+
+```json
+{
+  "mcpServers": {
+    "memory": {
+      "command": "node",
+      "args": ["/absolute/path/to/agent-context-hub/src/mcp-server.mjs"]
+    }
+  }
+}
+```
+
+工具：`memory_search`（跨 AI 搜索）、`memory_fetch`（读完整对话）、`memory_recent`（最近动态）。
+
+详见：[架构设计](docs/architecture.md) · [工作区上下文共享](docs/context-sharing.md) · [ACP 冒烟验证](docs/acp-verification.md) · [贡献指南](CONTRIBUTING.md)
 
 ## 非目标
 
