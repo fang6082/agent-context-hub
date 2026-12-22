@@ -1,6 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS conversations (
@@ -39,7 +42,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
  * 采集库存储：统一模型 + FTS5 全文索引。
  * 与 hub.sqlite（工作台状态）完全分离，只存“采集来的对话”。
  */
-export function openMemoryStore(file = resolve("data", "memory.sqlite")) {
+export function openMemoryStore(file = process.env.MEMORY_DB ?? resolve(REPO_ROOT, "data", "memory.sqlite")) {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL;");
@@ -98,6 +101,21 @@ export function openMemoryStore(file = resolve("data", "memory.sqlite")) {
     search(query, { app, limit = 20 } = {}) {
       const safe = query.replaceAll(/["*]/g, " ").trim();
       if (!safe) return [];
+      // trigram 分词要求至少 3 个字符；更短的词走 LIKE 兜底
+      if ([...safe].length < 3) {
+        const like = `%${safe}%`;
+        const whereApp = app ? "AND c.app = ?3" : "";
+        const params = app ? [safe, like, app, limit] : [safe, like, limit];
+        return db.prepare(`
+          SELECT c.id, c.app, c.title, c.project, c.updated_at,
+                 substr(m.content, MAX(1, instr(m.content, ?1) - 40), 120) AS snippet,
+                 m.role, m.ts
+          FROM messages m
+          JOIN conversations c ON c.id = m.conversation_id
+          WHERE m.content LIKE ?2 ${whereApp}
+          ORDER BY m.ts DESC LIMIT ?${app ? "4" : "3"}
+        `).all(...params);
+      }
       const where = app ? "AND c.app = ?" : "";
       const params = app ? [safe, app, limit] : [safe, limit];
       return db.prepare(`
