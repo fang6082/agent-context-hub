@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Agent Context Hub</title>
+  <title>Agent Context Hub · 记忆库</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>⬡</text></svg>">
   <link rel="stylesheet" href="style.css">
   <script>
@@ -12,77 +12,10 @@
   </script>
 </head>
 <body>
-  <div id="app">
-    <aside id="workspaces">      <header>
-        <span class="logo">⬡</span>
-        <h1>Workspaces</h1>
-        <button id="workspace-add" class="icon-btn" title="添加工作区">＋</button>
-      </header>
-      <ul id="workspace-list"></ul>
-    </aside>
-
-    <aside id="conversations">
-      <header>
-        <h2>Sessions</h2>
-        <div class="header-actions">
-          <button id="context-toggle" class="ghost" title="工作区上下文" hidden>上下文</button>
-          <button id="conversation-add" class="icon-btn" title="新建会话" hidden>＋</button>
-        </div>
-      </header>
-      <ul id="conversation-list"></ul>
-      <section id="context-panel" hidden>
-        <h3>Workspace Context</h3>
-        <ul id="context-list"></ul>
-        <form id="context-form">
-          <select id="context-kind">
-            <option value="workspace_summary">简介</option>
-            <option value="constraint">约束</option>
-            <option value="decision">决定</option>
-            <option value="task_summary">摘要</option>
-          </select>
-          <textarea id="context-content" placeholder="内容" required rows="2"></textarea>
-          <label class="pin"><input type="checkbox" id="context-pinned"> 置顶注入</label>
-          <button type="submit">＋ 添加</button>
-        </form>
-      </section>
-    </aside>
-
-    <main id="chat">
-      <header id="chat-header" hidden>
-        <h2 id="chat-title"></h2>
-        <div id="chat-meta">
-          <span id="chat-agent" class="badge"></span>
-          <span id="config-selects"></span>
-          <select id="agent-switch" title="切换 Agent（自动携带工作区上下文）">
-            <option value="dsh">DSH</option>
-            <option value="kimi">Kimi Code CLI</option>
-          </select>
-          <button id="archive-button" class="ghost">归档任务</button>
-        </div>
-      </header>
-      <div id="empty-state">
-        <div class="empty-logo">⬡</div>
-        <p class="empty-title">选择或新建一个会话开始工作</p>
-        <p class="hint">⌘K 快速切换 · Enter 发送 · Shift+Enter 换行</p>
-      </div>
-      <div id="messages" hidden></div>
-      <div id="composer-wrap" hidden>
-        <div id="attachment-strip" hidden></div>
-        <form id="message-form">
-          <button type="button" id="attach-button" class="composer-icon" title="添加图片或附件" aria-label="添加附件">＋</button>
-          <input id="attach-input" type="file" multiple hidden>
-          <textarea id="message-input" placeholder="输入消息，Enter 发送，Shift+Enter 换行；可拖入文件或粘贴图片" rows="1"></textarea>
-          <button type="submit" id="send-button" title="发送" aria-label="发送">➤</button>
-          <button type="button" id="cancel-button" title="停止" aria-label="停止" hidden>■</button>
-        </form>
-      </div>
-      <div id="drop-overlay" hidden><div class="drop-card">松开以添加附件</div></div>
-    </main>
-  </div>
-
-  <div id="memory-view" hidden>
+  <div id="memory-view">
     <aside id="memory-side">
       <header>
+        <span class="logo">⬡</span>
         <h2>记忆库</h2>
         <button id="memory-scan" class="ghost" title="立即扫描各 AI 的新对话">扫描</button>
         <button id="memory-watch-toggle" class="ghost" title="常驻监听新对话">监听</button>
@@ -117,98 +50,14 @@
   </div>
 
   <footer id="statusbar">
-    <div id="view-switcher" role="group" aria-label="视图">
-      <button data-view="workbench" class="active">工作台</button>
-      <button data-view="memory">记忆库</button>
-    </div>
-    <span id="sse-status" class="status-offline">未连接</span>
-    <span id="status-agent"></span>
+    <span id="memory-footer-status">本地记忆库</span>
     <span class="spacer"></span>
     <div id="theme-switcher" role="group" aria-label="主题">
       <button data-theme-value="light" title="浅色">浅色</button>
       <button data-theme-value="dark" title="深色">深色</button>
       <button data-theme-value="system" title="随系统">系统</button>
     </div>
-    <span class="kbd-hint">⌘K 切换</span>
   </footer>
-
-  <dialog id="workspace-dialog">
-    <h3>添加工作区</h3>
-    <div class="field">
-      <label for="ws-name">名称</label>
-      <input id="ws-name" placeholder="选择目录后自动填充" autocomplete="off">
-    </div>
-    <div class="field">
-      <label>目录</label>
-      <div class="path-picker">
-        <input id="ws-path" placeholder="尚未选择" readonly>
-        <button type="button" id="browse-button" class="ghost">选择…</button>
-      </div>
-    </div>
-    <div class="dialog-actions">
-      <button id="ws-cancel" class="ghost">取消</button>
-      <button id="ws-create" disabled>添加</button>
-    </div>
-  </dialog>
-
-  <dialog id="conversation-dialog">
-    <h3>新建会话</h3>
-    <div class="field">
-      <label for="conv-title">任务标题</label>
-      <input id="conv-title" placeholder="这次要做什么？" autocomplete="off">
-    </div>
-    <div class="field">
-      <label>执行 Agent</label>
-      <div class="agent-cards">
-        <button type="button" class="agent-card" data-agent="dsh">
-          <span class="agent-name">DSH</span>
-          <span class="agent-desc">DeepSeek Harness</span>
-        </button>
-        <button type="button" class="agent-card" data-agent="kimi">
-          <span class="agent-name">Kimi Code CLI</span>
-          <span class="agent-desc">Moonshot 编程智能体</span>
-        </button>
-      </div>
-    </div>
-    <div class="dialog-actions">
-      <button id="conv-cancel" class="ghost">取消</button>
-      <button id="conv-create">创建</button>
-    </div>
-  </dialog>
-
-  <dialog id="permission-dialog">
-    <h3>⚠ 权限请求</h3>
-    <p id="permission-title"></p>
-    <pre id="permission-detail"></pre>
-    <div id="permission-options"></div>
-  </dialog>
-
-  <dialog id="confirm-dialog">
-    <p id="confirm-text"></p>
-    <div class="dialog-actions">
-      <button id="confirm-cancel" class="ghost">取消</button>
-      <button id="confirm-ok">确认</button>
-    </div>
-  </dialog>
-
-  <dialog id="palette-dialog">
-    <input id="palette-input" placeholder="输入以筛选工作区或会话…" autocomplete="off">
-    <ul id="palette-list"></ul>
-  </dialog>
-
-  <dialog id="browse-dialog">
-    <h3>选择工作区目录</h3>
-    <div class="browse-bar">
-      <button id="browse-up" class="ghost" title="上级目录">⬆</button>
-      <button id="browse-home" class="ghost" title="主目录">⌂</button>
-      <input id="browse-path" spellcheck="false">
-    </div>
-    <ul id="browse-list"></ul>
-    <div class="dialog-actions">
-      <button id="browse-cancel" class="ghost">取消</button>
-      <button id="browse-select">选择此文件夹</button>
-    </div>
-  </dialog>
 
   <div id="toasts"></div>
 

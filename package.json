@@ -1,7 +1,7 @@
 {
   "name": "agent-context-hub",
   "version": "0.0.0",
-  "description": "A workbench for coding-agent workspaces, sessions, and shared context",
+  "description": "本地跨 AI 记忆库：采集各家 AI 的对话，统一搜索，并通过 MCP 共享给所有 AI 工具",
   "type": "module",
   "private": true,
   "engines": {
@@ -9,17 +9,13 @@
   },
   "scripts": {
     "start": "node src/server.mjs",
-    "smoke": "node src/smoke.mjs",
     "memory:scan": "node src/cli.mjs scan",
     "memory:watch": "node src/cli.mjs watch",
     "memory:search": "node src/cli.mjs search",
     "memory:recent": "node src/cli.mjs recent",
     "memory:mcp": "node src/mcp-server.mjs",
     "test": "node --test",
-    "check": "node --check src/smoke.mjs && node --check src/context.mjs && node --check src/db.mjs && node --check src/acp-client.mjs && node --check src/server.mjs && node --check src/cli.mjs && node --check src/mcp-server.mjs && node --test"
-  },
-  "dependencies": {
-    "@agentclientprotocol/sdk": "^2.15.0"
+    "check": "node --check src/cli.mjs && node --check src/mcp-server.mjs && node --check src/server.mjs && node --check src/collect/store.mjs && node --check src/collect/scanner.mjs && node --check src/collect/adapters.mjs && node --check src/collect/dsh-zstd.mjs && node --check src/collect/watcher.mjs && node --check public/app.js && node --check public/markdown.js && node --test"
   },
   "devDependencies": {
     "jsdom": "^31.3.0"
