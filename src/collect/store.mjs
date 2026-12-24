@@ -40,7 +40,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
 
 /**
  * 采集库存储：统一模型 + FTS5 全文索引。
- * 与 hub.sqlite（工作台状态）完全分离，只存“采集来的对话”。
+ * 只存“采集来的对话”，SQLite 本地文件（默认 data/memory.sqlite）。
  */
 export function openMemoryStore(file = process.env.MEMORY_DB ?? resolve(REPO_ROOT, "data", "memory.sqlite")) {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
