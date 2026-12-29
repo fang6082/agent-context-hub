@@ -89,12 +89,20 @@ export function adaptDshLine(line) {
   return null;
 }
 
-/** Kimi Code: 会话索引在 SQLite，消息体位置以后续真实数据为准；先支持 JSONL 形态 */
+/**
+ * Kimi Desktop 本地转录（memory/transcripts/days/<日期>/conv-*.jsonl）：
+ * 每行形如 { ts, role, content, meta: { sessionId, conversationKey, sourceType, messageId } }。
+ * 只保留人说的 user 和 AI 正式回复的 assistant 文本，跳过工具结果与后台任务通知。
+ */
 export function adaptKimiLine(line) {
   const role = line.role === "user" ? "user" : line.role === "assistant" ? "assistant" : null;
   if (!role) return null;
+  const sourceType = line.meta?.sourceType ?? line.sourceType ?? "";
+  if (typeof sourceType === "string" && sourceType.endsWith(":tool-result")) return null;
   const content = textOfBlocks(line.content ?? line.message?.content);
-  return content ? { role, content, ts: toTs(line.timestamp) } : null;
+  if (!content) return null;
+  if (role === "user" && content.trimStart().startsWith("<notification")) return null;
+  return { role, content, ts: toTs(line.ts ?? line.timestamp) };
 }
 
 export const ADAPTERS = {

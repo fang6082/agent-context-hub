@@ -6,7 +6,7 @@
 
 ## 它能做什么
 
-- **自动采集**：监听本机 Claude Code、Codex、Cursor、DSH、Kimi Code 的会话文件，新对话自动入库；
+- **自动采集**：监听本机 Claude Code、Codex、Cursor、DSH、Kimi Desktop 的会话文件，新对话自动入库；
 - **统一浏览**：一个界面翻看所有 AI 的历史对话，按来源筛选；
 - **全文搜索**：跨全部 AI 秒搜任何聊过的内容（中文友好）；
 - **完整保留**：消息原文、代码块、表格无损保存，随时回读；
@@ -69,8 +69,8 @@ node src/cli.mjs stats         # 统计
 | Codex | 读取 `~/.codex/sessions/**/*.jsonl` |
 | Cursor | 读取 `~/.cursor/projects/*/agent-transcripts/*.jsonl` |
 | DSH | 读取桌面端 sessions 目录（自研多帧 zstd 解码器） |
-| Kimi Code | 读取 `~/.kimi-code/sessions/`（有用过就有数据） |
-| 网页 AI（Kimi 网页版、ChatGPT 等） | 暂不支持，计划用浏览器插件采集 |
+| Kimi Desktop | 读取本地 Agent 转录 `~/Library/Application Support/kimi-desktop/daimon-share/daimon/agents/main/memory/transcripts/days/**/*.jsonl`，跨天合并同一会话、过滤工具结果与后台通知，并从 `conversations.sqlite` 只读取真实标题和工作目录 |
+| 网页 / 云端对话（Kimi 普通聊天、ChatGPT 等） | 数据在云端，本地无明文会话文件，暂不支持 |
 
 采集全程**只读**各工具的本地文件，不修改、不删除任何原始数据。
 

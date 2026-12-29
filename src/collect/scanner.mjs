@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { ADAPTERS } from "./adapters.mjs";
 import { decodeDshSessionLog } from "./dsh-zstd.mjs";
+import { KIMI_TRANSCRIPTS_ROOT, scanKimiDesktop } from "./kimi.mjs";
 
 const HOME = homedir();
 
@@ -17,7 +18,7 @@ export const SOURCES = {
     kind: "zstd",
     suffix: ".jsonl.zstd",
   },
-  kimi: { root: join(HOME, ".kimi-code", "sessions"), kind: "jsonl", suffix: ".jsonl" },
+  kimi: { root: KIMI_TRANSCRIPTS_ROOT, kind: "kimi-transcripts", suffix: ".jsonl" },
 };
 
 async function walk(dir, suffix, out = []) {
@@ -130,6 +131,11 @@ export async function scanSources(store, { apps } = {}) {
     const source = SOURCES[app];
     if (!source || !existsSync(source.root)) {
       report[app] = { scanned: 0, saved: 0, skipped: "not-found" };
+      continue;
+    }
+    // Kimi 转录按天切分同一 session，必须按会话组跨文件合并，走专门采集器
+    if (app === "kimi") {
+      report[app] = await scanKimiDesktop(store, { root: source.root });
       continue;
     }
     let files = await walk(source.root, source.suffix);

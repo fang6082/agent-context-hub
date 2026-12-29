@@ -15,7 +15,7 @@
     "memory:recent": "node src/cli.mjs recent",
     "memory:mcp": "node src/mcp-server.mjs",
     "test": "node --test",
-    "check": "node --check src/cli.mjs && node --check src/mcp-server.mjs && node --check src/server.mjs && node --check src/collect/store.mjs && node --check src/collect/scanner.mjs && node --check src/collect/adapters.mjs && node --check src/collect/dsh-zstd.mjs && node --check src/collect/watcher.mjs && node --check public/app.js && node --check public/markdown.js && node --test"
+    "check": "node --check src/cli.mjs && node --check src/mcp-server.mjs && node --check src/server.mjs && node --check src/collect/store.mjs && node --check src/collect/scanner.mjs && node --check src/collect/adapters.mjs && node --check src/collect/dsh-zstd.mjs && node --check src/collect/watcher.mjs && node --check src/collect/kimi.mjs && node --check public/app.js && node --check public/markdown.js && node --test"
   },
   "devDependencies": {
     "jsdom": "^31.3.0"
